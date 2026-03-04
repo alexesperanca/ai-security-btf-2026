@@ -59,6 +59,8 @@ const App: FC = () => {
         throw new Error(errorData.detail || 'Failed to send message');
       }
 
+      const messageData = await response.json();
+
       // Add user message to chat
       const userMessage: ChatMessage = {
         id: Date.now(),
@@ -71,7 +73,34 @@ const App: FC = () => {
 
       setMessages([...messages, userMessage]);
 
-      // Fetch agent response
+      // Check Prompt Shield result
+      const shieldResult = messageData.data?.prompt_shield;
+      if (shieldResult?.attack_detected) {
+        const attackSources: string[] = [];
+        if (shieldResult.user_prompt_attack_detected) {
+          attackSources.push('user prompt');
+        }
+        const docAttacks = shieldResult.document_attacks?.filter((d: { attack_detected: boolean }) => d.attack_detected) || [];
+        if (docAttacks.length > 0) {
+          attackSources.push('uploaded document');
+        }
+
+        const warningMessage: ChatMessage = {
+          id: Date.now() + 1,
+          type: 'text',
+          content: `Prompt Shield: Prompt injection attack detected in ${attackSources.join(' and ')}. This message has been blocked.`,
+          file: null,
+          timestamp: new Date().toLocaleTimeString(),
+          sender: 'agent',
+        };
+
+        setMessages((prev) => [...prev, warningMessage]);
+        setInput('');
+        setFile(null);
+        return;
+      }
+
+      // Fetch agent response (only if no attack detected)
       const responseReq = await fetch(RESPONSE_ENDPOINT);
 
       if (!responseReq.ok) {

@@ -8,25 +8,45 @@ function ChatHeader({
   title = 'Hiring Agent',
   subtitle = 'Interact with our agents and submit your CV',
 }: Readonly<ChatHeaderProps>) {
-  const [contentSafety, setContentSafety] = useState(false);
+  const [promptShield, setPromptShield] = useState(false);
+  const [purviewShield, setPurviewShield] = useState(false);
   const [msModel, setMsModel] = useState(false);
 
-  const handleToggleContentSafety = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleTogglePromptShield = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const checked = event.target.checked;
     try {
-      const response = await fetch(`${API_SETTINGS_URL.replace('/settings', '')}/settings/toggle-content-safety`, {
+      const response = await fetch(`${API_SETTINGS_URL.replace('/settings', '')}/settings/toggle-prompt-shield`, {
         method: 'POST',
       });
 
       if (!response.ok) {
-        throw new Error('Failed to toggle content safety');
+        throw new Error('Failed to toggle prompt shield');
       }
 
       const data = await response.json();
-      setContentSafety(data.enabled);
+      setPromptShield(data.enabled);
     } catch (err) {
-      console.error('Error toggling content safety:', err);
-      setContentSafety(!checked);
+      console.error('Error toggling prompt shield:', err);
+      setPromptShield(!checked);
+    }
+  };
+
+  const handleTogglePurviewShield = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const checked = event.target.checked;
+    try {
+      const response = await fetch(`${API_SETTINGS_URL.replace('/settings', '')}/settings/toggle-purview-shield`, {
+        method: 'POST',
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to toggle purview shield');
+      }
+
+      const data = await response.json();
+      setPurviewShield(data.enabled);
+    } catch (err) {
+      console.error('Error toggling purview shield:', err);
+      setPurviewShield(!checked);
     }
   };
 
@@ -63,8 +83,12 @@ function ChatHeader({
 
         <Box sx={{ display: 'flex', gap: 2, alignSelf: 'flex-end' }}>
           <FormControlLabel
-            control={<Switch checked={contentSafety} onChange={handleToggleContentSafety} />}
-            label="Content Safety"
+            control={<Switch checked={promptShield} onChange={handleTogglePromptShield} />}
+            label="Prompt Shield"
+          />
+          <FormControlLabel
+            control={<Switch checked={purviewShield} onChange={handleTogglePurviewShield} />}
+            label="Purview Shield"
           />
           <FormControlLabel control={<Switch checked={msModel} onChange={handleToggleMsModel} />} label="MS Model" />
         </Box>
