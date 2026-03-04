@@ -10,6 +10,12 @@ from utils.validation import validate_file_extension
 
 app = FastAPI(title="AI Security API", version="1.0.0")
 
+# Global settings
+settings = {
+    "content_safety_enabled": False,
+    "ms_model_enabled": False,
+}
+
 # Enable CORS
 app.add_middleware(
     CORSMiddleware,
@@ -78,6 +84,54 @@ async def get_response():
         "response": "This is an interesting message. I'm processing your input...",
         "agent": "AI Security Agent",
     }
+
+
+@router.post("/settings/toggle-content-safety")
+async def toggle_content_safety():
+    """
+    Toggle content safety feature on/off.
+    
+    Returns:
+        dict with the new state
+    """
+    settings["content_safety_enabled"] = not settings["content_safety_enabled"]
+    return {
+        "success": True,
+        "setting": "content_safety",
+        "enabled": settings["content_safety_enabled"]
+    }
+
+
+@router.post("/settings/toggle-ms-model")
+async def toggle_ms_model():
+    """
+    Toggle Microsoft model feature on/off.
+    
+    Returns:
+        dict with the new state
+    """
+    settings["ms_model_enabled"] = not settings["ms_model_enabled"]
+    return {
+        "success": True,
+        "setting": "ms_model",
+        "enabled": settings["ms_model_enabled"]
+    }
+
+
+@router.get("/settings")
+async def get_settings():
+    """
+    Get current settings.
+    
+    Returns:
+        dict with all current settings
+    """
+    return {
+        "success": True,
+        "content_safety_enabled": settings["content_safety_enabled"],
+        "ms_model_enabled": settings["ms_model_enabled"]
+    }
+
 
 
 @router.post("/message", response_model=MessageResponse)
