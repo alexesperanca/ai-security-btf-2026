@@ -8,7 +8,6 @@ import { ChatMessage } from './types/globalTypes';
 import './App.css';
 
 const API_ENDPOINT = 'http://localhost:8000/api/v1/message';
-const RESPONSE_ENDPOINT = 'http://localhost:8000/api/v1/response';
 
 const App: FC = () => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -30,19 +29,31 @@ const App: FC = () => {
   };
 
   const handleSendMessage = async () => {
-    if (!input.trim() && !file) {
+    const message = input.trim();
+    if (!message && !file) {
       return;
     }
+
+    const userMessage: ChatMessage = {
+      id: Date.now(),
+      type: file ? 'file' : 'text',
+      content: message,
+      file: file ? file.name : null,
+      timestamp: new Date().toLocaleTimeString(),
+      sender: 'user',
+    };
+
+    setMessages([...messages, userMessage]);
 
     setLoading(true);
     setError(null);
 
     try {
-      // Always use FormData for /message endpoint
+      // Use FormData for /message endpoint
       const formData = new FormData();
 
-      if (input.trim()) {
-        formData.append('message', input.trim());
+      if (message) {
+        formData.append('message', message);
       }
 
       if (file) {
@@ -59,32 +70,13 @@ const App: FC = () => {
         throw new Error(errorData.detail || 'Failed to send message');
       }
 
-      // Add user message to chat
-      const userMessage: ChatMessage = {
-        id: Date.now(),
-        type: file ? 'file' : 'text',
-        content: input.trim() || 'File uploaded',
-        file: file ? file.name : null,
-        timestamp: new Date().toLocaleTimeString(),
-        sender: 'user',
-      };
-
-      setMessages([...messages, userMessage]);
-
-      // Fetch agent response
-      const responseReq = await fetch(RESPONSE_ENDPOINT);
-
-      if (!responseReq.ok) {
-        throw new Error('Failed to get response from agent');
-      }
-
-      const responseData = await responseReq.json();
+      const responseData = await response.json();
 
       // Add agent response to chat
       const agentMessage: ChatMessage = {
         id: Date.now() + 1,
         type: 'text',
-        content: responseData.response || 'No response from agent',
+        content: responseData.agent_response,
         file: null,
         timestamp: new Date().toLocaleTimeString(),
         sender: 'agent',

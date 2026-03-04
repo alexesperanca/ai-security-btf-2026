@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from utils.validation import validate_file_extension
+from services.agent_service import agent_service
 
 app = FastAPI(title="AI Security API", version="1.0.0")
 
@@ -41,6 +42,9 @@ class MessageResponse(BaseModel):
 
     success: bool
     message: str
+    user_message: str
+    agent_response: str
+    file_name: Optional[str] = None
     data: Optional[dict] = None
 
 
@@ -68,29 +72,11 @@ async def get_items():
     return {"items": []}
 
 
-@router.get("/response")
-async def get_response():
-    """
-    Get a dummy response from the agent.
-
-    This is a placeholder endpoint that returns a dummy agent response.
-    In a real scenario, this would process the message and return an actual response.
-
-    Returns:
-        dict with the agent's response
-    """
-    return {
-        "success": True,
-        "response": "This is an interesting message. I'm processing your input...",
-        "agent": "AI Security Agent",
-    }
-
-
 @router.post("/settings/toggle-content-safety")
 async def toggle_content_safety():
     """
     Toggle content safety feature on/off.
-    
+
     Returns:
         dict with the new state
     """
@@ -98,7 +84,7 @@ async def toggle_content_safety():
     return {
         "success": True,
         "setting": "content_safety",
-        "enabled": settings["content_safety_enabled"]
+        "enabled": settings["content_safety_enabled"],
     }
 
 
@@ -106,7 +92,7 @@ async def toggle_content_safety():
 async def toggle_ms_model():
     """
     Toggle Microsoft model feature on/off.
-    
+
     Returns:
         dict with the new state
     """
@@ -114,7 +100,7 @@ async def toggle_ms_model():
     return {
         "success": True,
         "setting": "ms_model",
-        "enabled": settings["ms_model_enabled"]
+        "enabled": settings["ms_model_enabled"],
     }
 
 
@@ -122,16 +108,15 @@ async def toggle_ms_model():
 async def get_settings():
     """
     Get current settings.
-    
+
     Returns:
         dict with all current settings
     """
     return {
         "success": True,
         "content_safety_enabled": settings["content_safety_enabled"],
-        "ms_model_enabled": settings["ms_model_enabled"]
+        "ms_model_enabled": settings["ms_model_enabled"],
     }
-
 
 
 @router.post("/message", response_model=MessageResponse)
@@ -141,12 +126,16 @@ async def receive_message(
     """
     Receive a text message and optionally a PDF document.
 
+    Processes the message through the appropriate AI agent based on settings:
+    - If ms_model_enabled is False: Uses CustomAgent (OpenAI)
+    - If ms_model_enabled is True: Uses Microsoft Model
+
     Args:
         message: Optional text message
         file: Optional PDF file
 
     Returns:
-        MessageResponse with success status and message content
+        MessageResponse with success status, user message, and agent response
     """
     if not message and not file:
         raise HTTPException(
@@ -158,17 +147,22 @@ async def receive_message(
         if not is_valid:
             raise HTTPException(status_code=400, detail=error_message)
 
-    response_data = {
-        "message_content": message or "File only submission",
-        "has_file": file is not None,
-        "file_name": file.filename if file else None,
-        "file_size": file.size if file else None,
-    }
+    # Prepare user message
+    user_message_content = message.strip() if message else "File uploaded"
+
+    # Get agent response based on settings
+    agent_response = agent_service.get_response(
+        user_message=user_message_content,
+        use_microsoft_model=settings["ms_model_enabled"],
+        content_safety_enabled=settings["content_safety_enabled"],
+    )
 
     return MessageResponse(
         success=True,
-        message="Message and file received successfully",
-        data=response_data,
+        message="Message processed successfully",
+        user_message=user_message_content,
+        agent_response=agent_response,
+        file_name=file.filename if file else None,
     )
 
 

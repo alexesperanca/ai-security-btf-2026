@@ -1,6 +1,6 @@
 import sqlite3
 from pathlib import Path
-from typing import Optional, List, Dict, Any
+from typing import Optional
 
 from .models import CandidateModel, PositionModel, CandidateMatchModel
 
@@ -14,7 +14,7 @@ class SQLiteDatabase:
         self.db_path = db_path
         self.conn: Optional[sqlite3.Connection] = None
         self.initialize()
-        
+
         # Initialize models with the shared connection
         self.candidates = CandidateModel(self.conn)
         self.positions = PositionModel(self.conn)
