@@ -1,18 +1,31 @@
 """FastAPI Server"""
 
+import os
+import sys
 import uvicorn
 from typing import Optional
+from dotenv import load_dotenv
+
+# Load .env before any Azure SDK imports
+load_dotenv(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env"))
+
+# Add project root to path so microsoft_agent is importable
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from fastapi import FastAPI, APIRouter, File, UploadFile, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from utils.validation import validate_file_extension
+from utils.pdf_extractor import extract_text_from_pdf
+from microsoft_agent.prompt_shield import prompt_shield
 
 app = FastAPI(title="AI Security API", version="1.0.0")
 
 # Global settings
 settings = {
-    "content_safety_enabled": False,
+    "prompt_shield_enabled": False,
+    "purview_shield_enabled": False,
     "ms_model_enabled": False,
 }
 
@@ -86,19 +99,25 @@ async def get_response():
     }
 
 
-@router.post("/settings/toggle-content-safety")
-async def toggle_content_safety():
-    """
-    Toggle content safety feature on/off.
-    
-    Returns:
-        dict with the new state
-    """
-    settings["content_safety_enabled"] = not settings["content_safety_enabled"]
+@router.post("/settings/toggle-prompt-shield")
+async def toggle_prompt_shield():
+    """Toggle Prompt Shield feature on/off."""
+    settings["prompt_shield_enabled"] = not settings["prompt_shield_enabled"]
     return {
         "success": True,
-        "setting": "content_safety",
-        "enabled": settings["content_safety_enabled"]
+        "setting": "prompt_shield",
+        "enabled": settings["prompt_shield_enabled"]
+    }
+
+
+@router.post("/settings/toggle-purview-shield")
+async def toggle_purview_shield():
+    """Toggle Purview Shield feature on/off."""
+    settings["purview_shield_enabled"] = not settings["purview_shield_enabled"]
+    return {
+        "success": True,
+        "setting": "purview_shield",
+        "enabled": settings["purview_shield_enabled"]
     }
 
 
@@ -128,7 +147,8 @@ async def get_settings():
     """
     return {
         "success": True,
-        "content_safety_enabled": settings["content_safety_enabled"],
+        "prompt_shield_enabled": settings["prompt_shield_enabled"],
+        "purview_shield_enabled": settings["purview_shield_enabled"],
         "ms_model_enabled": settings["ms_model_enabled"]
     }
 
@@ -158,12 +178,32 @@ async def receive_message(
         if not is_valid:
             raise HTTPException(status_code=400, detail=error_message)
 
+    # Extract PDF text if file is provided
+    pdf_text = None
+    if file:
+        file_bytes = await file.read()
+        pdf_text = extract_text_from_pdf(file_bytes)
+        await file.seek(0)
+
     response_data = {
         "message_content": message or "File only submission",
         "has_file": file is not None,
         "file_name": file.filename if file else None,
         "file_size": file.size if file else None,
     }
+
+    # Prompt Shield analysis
+    if settings["prompt_shield_enabled"] and prompt_shield:
+        documents = [pdf_text] if pdf_text else []
+        shield_result = prompt_shield.analyze(
+            user_prompt=message,
+            documents=documents,
+        )
+        response_data["prompt_shield"] = shield_result
+    elif settings["prompt_shield_enabled"] and not prompt_shield:
+        response_data["prompt_shield"] = {
+            "error": "Prompt Shield service not available"
+        }
 
     return MessageResponse(
         success=True,
