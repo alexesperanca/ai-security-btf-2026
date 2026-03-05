@@ -1,7 +1,6 @@
 """Custom Agent with OpenAI integration"""
 from typing import Optional, Dict, Any
 from .openai_client import OpenAIClient
-from .extractor import InformationExtractor
 
 
 class CustomAgent:
@@ -23,7 +22,6 @@ class CustomAgent:
         """
         self.name = name
         self.client = OpenAIClient(api_key=api_key, model=model)
-        self.extractor = InformationExtractor()
 
     def process(self, user_input: str) -> str:
         """

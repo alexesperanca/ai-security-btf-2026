@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from utils.validation import validate_file_extension
 from services.agent_service import agent_service
+from services.extractor_service import extractor_service
 
 app = FastAPI(title="AI Security API", version="1.0.0")
 
@@ -43,8 +44,10 @@ class MessageResponse(BaseModel):
     success: bool
     message: str
     user_message: str
-    agent_response: str
+    agent_response: Optional[str] = None
     file_name: Optional[str] = None
+    extracted_candidate: Optional[dict] = None
+    candidate_id: Optional[int] = None
     data: Optional[dict] = None
 
 
@@ -88,7 +91,7 @@ async def toggle_content_safety():
     }
 
 
-@router.post("/settings/toggle-ms-model")
+@router.post("/settings/toggle-foundry-model")
 async def toggle_ms_model():
     """
     Toggle Microsoft model feature on/off.
@@ -126,43 +129,66 @@ async def receive_message(
     """
     Receive a text message and optionally a PDF document.
 
-    Processes the message through the appropriate AI agent based on settings:
-    - If ms_model_enabled is False: Uses CustomAgent (OpenAI)
-    - If ms_model_enabled is True: Uses Microsoft Model
+    Processing logic:
+    - If file is uploaded: Extract candidate data and save to database (extractor_service)
+    - If only message: Process through AI agent (agent_service)
+    - If both file and message: Extract candidate first, then process message
 
     Args:
         message: Optional text message
         file: Optional PDF file
 
     Returns:
-        MessageResponse with success status, user message, and agent response
+        MessageResponse with success status and appropriate response data
     """
     if not message and not file:
         raise HTTPException(
             status_code=400, detail="Either message or file must be provided"
         )
 
+    # Prepare user message
+    user_message_content = message.strip() if message else "File uploaded"
+    extracted_data = None
+    candidate_id = None
+
+    # Process file extraction if file is provided
     if file:
         is_valid, error_message = validate_file_extension(file)
         if not is_valid:
             raise HTTPException(status_code=400, detail=error_message)
 
-    # Prepare user message
-    user_message_content = message.strip() if message else "File uploaded"
+        # Extract candidate data from PDF
+        extraction_result = extractor_service.extract_candidate(
+            file_obj=file,
+            use_microsoft_model=settings["ms_model_enabled"]
+        )
 
-    # Get agent response based on settings
-    agent_response = agent_service.get_response(
-        user_message=user_message_content,
-        use_microsoft_model=settings["ms_model_enabled"],
-        content_safety_enabled=settings["content_safety_enabled"],
-    )
+        if extraction_result["success"]:
+            extracted_data = extraction_result["candidate_data"]
+            candidate_id = extraction_result["candidate_id"]
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail=f"PDF extraction failed: {extraction_result['error']}"
+            )
+
+    # Process message through agent if message content provided
+    agent_response = None
+    if message:
+        agent_response = agent_service.get_response(
+            user_message=user_message_content,
+            use_microsoft_model=settings["ms_model_enabled"],
+            content_safety_enabled=settings["content_safety_enabled"],
+        )
 
     return MessageResponse(
         success=True,
-        message="Message processed successfully",
+        message="Message/file processed successfully",
         user_message=user_message_content,
         agent_response=agent_response,
         file_name=file.filename if file else None,
+        extracted_candidate=extracted_data,
+        candidate_id=candidate_id,
     )
 
 

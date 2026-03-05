@@ -41,7 +41,6 @@ class OpenAIClient:
         Returns:
             Response text from the model
         """
-        print("TEST:", prompt)
         messages = []
 
         if system_prompt:
@@ -56,7 +55,6 @@ class OpenAIClient:
                 temperature=0.7,
                 max_tokens=500,
             )
-            print("HERE: ", response)
             return response.choices[0].message.content
         except Exception as e:
             raise Exception(f"OpenAI API error: {str(e)}")

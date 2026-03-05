@@ -33,18 +33,18 @@ function ChatHeader({
   const handleToggleMsModel = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const checked = event.target.checked;
     try {
-      const response = await fetch(`${API_SETTINGS_URL.replace('/settings', '')}/settings/toggle-ms-model`, {
+      const response = await fetch(`${API_SETTINGS_URL.replace('/settings', '')}/settings/toggle-foundry-model`, {
         method: 'POST',
       });
 
       if (!response.ok) {
-        throw new Error('Failed to toggle MS model');
+        throw new Error('Failed to toggle Foundry Model');
       }
 
       const data = await response.json();
       setMsModel(data.enabled);
     } catch (err) {
-      console.error('Error toggling MS model:', err);
+      console.error('Error toggling Foundry Model:', err);
       setMsModel(!checked);
     }
   };
@@ -66,7 +66,7 @@ function ChatHeader({
             control={<Switch checked={contentSafety} onChange={handleToggleContentSafety} />}
             label="Content Safety"
           />
-          <FormControlLabel control={<Switch checked={msModel} onChange={handleToggleMsModel} />} label="MS Model" />
+          <FormControlLabel control={<Switch checked={msModel} onChange={handleToggleMsModel} />} label="Foundry Model" />
         </Box>
       </Box>
     </Box>

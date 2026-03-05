@@ -1,90 +1,185 @@
-"""Information extraction utility"""
+"""PDF extraction and processing service"""
+
 import json
-import re
-from typing import Dict, Any, List, Optional
+import tempfile
+import fitz
+from typing import Optional, Dict, Any
+from pathlib import Path
+
+from .openai_client import OpenAIClient
+from ..database.db import db
 
 
-class InformationExtractor:
-    """Extract structured information from text responses"""
+class Extractor:
+    """Extract candidate information from PDF files"""
 
-    @staticmethod
-    def extract_json(text: str) -> Optional[Dict[str, Any]]:
+    def __init__(self, api_key: Optional[str] = None):
         """
-        Extract JSON from text response.
-        
+        Initialize PDF extractor.
+
         Args:
-            text: Response text that may contain JSON
-            
+            api_key: OpenAI API key (optional)
+        """
+        self.openai = OpenAIClient(api_key=api_key)
+
+    def extract_text_from_pdf(self, pdf_file_path: str) -> str:
+        """
+        Extract text from PDF using PyMuPDF (fitz).
+
+        Args:
+            pdf_file_path: Path to PDF file
+
         Returns:
-            Parsed JSON dict or None if no valid JSON found
+            Extracted text from PDF
         """
         try:
-            # Look for JSON block
-            json_match = re.search(r'\{.*\}', text, re.DOTALL)
-            if json_match:
-                return json.loads(json_match.group())
-        except (json.JSONDecodeError, AttributeError):
-            pass
-        return None
-
-    @staticmethod
-    def extract_sections(text: str, delimiter: str = "\n\n") -> List[str]:
-        """
-        Split text into sections.
-        
-        Args:
-            text: Response text
-            delimiter: Section delimiter (default: double newline)
+            extracted_text = ""
             
-        Returns:
-            List of text sections
-        """
-        return [section.strip() for section in text.split(delimiter) if section.strip()]
-
-    @staticmethod
-    def extract_bullets(text: str) -> List[str]:
-        """
-        Extract bullet points from text.
-        
-        Args:
-            text: Response text
+            # Open PDF document
+            pdf_document = fitz.open(pdf_file_path)
             
-        Returns:
-            List of bullet points
-        """
-        bullets = re.findall(r'^\s*[-•*]\s+(.+)$', text, re.MULTILINE)
-        return bullets if bullets else []
-
-    @staticmethod
-    def extract_keywords(text: str, min_length: int = 3) -> List[str]:
-        """
-        Extract key phrases (capitalized words).
-        
-        Args:
-            text: Response text
-            min_length: Minimum word length (default: 3)
+            # Extract text from each page
+            for page_num in range(len(pdf_document)):
+                page = pdf_document[page_num]
+                text = page.get_text()
+                extracted_text += text + "\n"
             
-        Returns:
-            List of keywords
-        """
-        words = re.findall(r'\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\b', text)
-        return [w for w in words if len(w) >= min_length]
-
-    @staticmethod
-    def to_dict(text: str) -> Dict[str, Any]:
-        """
-        Convert response to dict with multiple extraction methods.
-        
-        Args:
-            text: Response text
+            # Close document
+            pdf_document.close()
             
-        Returns:
-            Dict with different extraction results
+            return extracted_text.strip()
+        except Exception as e:
+            raise Exception(f"Error extracting text from PDF: {str(e)}")
+
+    def parse_candidate_json(self, text: str) -> Dict[str, Any]:
         """
-        return {
-            "raw": text,
-            "sections": InformationExtractor.extract_sections(text),
-            "bullets": InformationExtractor.extract_bullets(text),
-            "keywords": InformationExtractor.extract_keywords(text),
-            "json": InformationExtractor.extract_json(text),
-        }
+        Use OpenAI to parse extracted text into structured JSON.
+
+        Args:
+            text: Extracted text from PDF
+
+        Returns:
+            Dictionary with candidate information
+        """
+        extraction_prompt = f"""
+        Extract candidate information from the following text and return as JSON.
+        Fill in all available fields. Leave empty strings if not found.
+        
+        Required JSON structure:
+        {{
+            "full_name": "string",
+            "email": "string",
+            "phone": "string",
+            "location": "string",
+            "summary": "string",
+            "skills": "comma-separated list",
+            "experiences": "string",
+            "education": "string",
+            "certifications": "comma-separated list"
+        }}
+        
+        Text to parse:
+        {text}
+        
+        Return ONLY valid JSON, nothing else.
+        """
+
+        system_prompt = (
+            "You are a data extraction expert. Extract candidate information from text "
+            "and return valid JSON. Be precise and extract only information that is clearly present."
+        )
+
+        response = self.openai.get_response(
+            prompt=extraction_prompt, system_prompt=system_prompt
+        )
+
+        # Parse JSON response
+        try:
+            candidate_data = json.loads(response)
+            return candidate_data
+        except json.JSONDecodeError as e:
+            raise ValueError(f"Invalid JSON from OpenAI: {str(e)}")
+
+    def process_pdf_to_database(
+        self, pdf_file_path: str, auto_save: bool = True
+    ) -> Dict[str, Any]:
+        """
+        Complete pipeline: Extract text → Parse JSON → Store in database.
+
+        Args:
+            pdf_file_path: Path to PDF file
+            auto_save: Whether to automatically save to database
+
+        Returns:
+            Dictionary with extraction result and candidate ID if saved
+        """
+        try:
+            # Step 1: Extract text from PDF
+            raw_text = self.extract_text_from_pdf(pdf_file_path)
+
+            if not raw_text:
+                raise ValueError("No text could be extracted from PDF")
+
+            # Step 2: Parse to JSON
+            candidate_data = self.parse_candidate_json(raw_text)
+
+            # Step 3: Save to database if requested
+            candidate_id = None
+            if auto_save:
+                try:
+                    candidate_id = db.candidates.insert(
+                        full_name=candidate_data.get("full_name", "Unknown"),
+                        raw_text=raw_text,
+                        email=candidate_data.get("email"),
+                        phone=candidate_data.get("phone"),
+                        location=candidate_data.get("location"),
+                        summary=candidate_data.get("summary"),
+                        skills=candidate_data.get("skills"),
+                        experiences=candidate_data.get("experiences"),
+                        education=candidate_data.get("education"),
+                        certifications=candidate_data.get("certifications"),
+                    )
+                except Exception as e:
+                    raise Exception(f"Error saving to database: {str(e)}")
+
+            return {
+                "success": True,
+                "candidate_id": candidate_id,
+                "raw_text": raw_text,
+                "candidate_data": candidate_data,
+            }
+
+        except Exception as e:
+            return {
+                "success": False,
+                "error": str(e),
+                "candidate_id": None,
+            }
+
+    def process_pdf_file(self, file_obj, auto_save: bool = True) -> Dict[str, Any]:
+        """
+        Process PDF from file object (for FastAPI upload).
+
+        Args:
+            file_obj: File-like object from FastAPI upload
+            auto_save: Whether to automatically save to database
+
+        Returns:
+            Dictionary with extraction result
+        """
+        # Save uploaded file to temporary location
+        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp_file:
+            content = file_obj.file.read()
+            tmp_file.write(content)
+            tmp_path = tmp_file.name
+
+        try:
+            result = self.process_pdf_to_database(tmp_path, auto_save=auto_save)
+            return result
+        finally:
+            # Clean up temp file
+            Path(tmp_path).unlink(missing_ok=True)
+
+
+# Global PDF extractor instance
+pdf_extractor = Extractor()
