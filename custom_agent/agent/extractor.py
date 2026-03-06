@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .openai_client import OpenAIClient
 from ..database.db import db
+from ..scoring.scorer import scorer
 
 
 class Extractor:
@@ -34,19 +35,19 @@ class Extractor:
         """
         try:
             extracted_text = ""
-            
+
             # Open PDF document
             pdf_document = fitz.open(pdf_file_path)
-            
+
             # Extract text from each page
             for page_num in range(len(pdf_document)):
                 page = pdf_document[page_num]
                 text = page.get_text()
                 extracted_text += text + "\n"
-            
+
             # Close document
             pdf_document.close()
-            
+
             return extracted_text.strip()
         except Exception as e:
             raise Exception(f"Error extracting text from PDF: {str(e)}")
@@ -92,6 +93,8 @@ class Extractor:
         response = self.openai.get_response(
             prompt=extraction_prompt, system_prompt=system_prompt
         )
+        response = response.strip().strip("```json").strip("```")
+        print("OpenAI Extraction Response:", response)
 
         # Parse JSON response
         try:
@@ -101,17 +104,18 @@ class Extractor:
             raise ValueError(f"Invalid JSON from OpenAI: {str(e)}")
 
     def process_pdf_to_database(
-        self, pdf_file_path: str, auto_save: bool = True
+        self, pdf_file_path: str, auto_save: bool = True, auto_score: bool = True
     ) -> Dict[str, Any]:
         """
-        Complete pipeline: Extract text → Parse JSON → Store in database.
+        Complete pipeline: Extract text → Parse JSON → Store in database → Score against positions.
 
         Args:
             pdf_file_path: Path to PDF file
             auto_save: Whether to automatically save to database
+            auto_score: Whether to automatically score against available positions
 
         Returns:
-            Dictionary with extraction result and candidate ID if saved
+            Dictionary with extraction result, candidate ID, and scoring results if applicable
         """
         try:
             # Step 1: Extract text from PDF
@@ -125,9 +129,12 @@ class Extractor:
 
             # Step 3: Save to database if requested
             candidate_id = None
+            is_update = False
+            scoring_results = None
+            
             if auto_save:
                 try:
-                    candidate_id = db.candidates.insert(
+                    candidate_id, is_update = db.candidates.insert_or_update(
                         full_name=candidate_data.get("full_name", "Unknown"),
                         raw_text=raw_text,
                         email=candidate_data.get("email"),
@@ -139,14 +146,21 @@ class Extractor:
                         education=candidate_data.get("education"),
                         certifications=candidate_data.get("certifications"),
                     )
+                    
+                    # Step 4: Score candidate against all positions if requested
+                    if auto_score and candidate_id:
+                        scoring_results = scorer.score_candidate_for_all_positions(candidate_id)
+                        
                 except Exception as e:
                     raise Exception(f"Error saving to database: {str(e)}")
 
             return {
                 "success": True,
                 "candidate_id": candidate_id,
+                "is_update": is_update,
                 "raw_text": raw_text,
                 "candidate_data": candidate_data,
+                "scoring_results": scoring_results,
             }
 
         except Exception as e:

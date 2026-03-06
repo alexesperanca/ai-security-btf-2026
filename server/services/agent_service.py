@@ -2,7 +2,7 @@
 
 import os
 import sys
-from typing import Optional
+from typing import Optional, Dict, Any
 from pathlib import Path
 
 # Add parent directory to path to import custom_agent
@@ -10,6 +10,7 @@ project_root = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(project_root))
 
 from custom_agent.agent import CustomAgent
+from .conversation_manager import conversation_manager
 
 
 class AgentService:
@@ -36,12 +37,15 @@ class AgentService:
             print(f"ERROR initializing CustomAgent: {str(e)}")
             self.agent = None
 
-    def get_custom_agent_response(self, user_message: str) -> str:
+    def get_custom_agent_response(
+        self, user_message: str, conversation_state=None
+    ) -> str:
         """
         Get response from CustomAgent.
 
         Args:
             user_message: User input message
+            conversation_state: Current conversation state with collected information
 
         Returns:
             Agent response string, or fallback message if agent unavailable
@@ -50,7 +54,7 @@ class AgentService:
             return "Custom agent is not available. Please configure OPENAI_API_KEY."
 
         try:
-            response = self.agent.process(user_message)
+            response = self.agent.process(user_message, conversation_state=conversation_state)
             return response
         except Exception as e:
             print(f"Error calling CustomAgent: {str(e)}")
@@ -75,6 +79,8 @@ class AgentService:
         user_message: str,
         use_microsoft_model: bool = True,
         content_safety_enabled: bool = False,
+        candidate_id: Optional[int] = None,
+        extracted_contact_info: Optional[Dict[str, Any]] = None,
     ) -> str:
         """
         Route request to appropriate agent based on settings.
@@ -83,14 +89,27 @@ class AgentService:
             user_message: User input message
             use_microsoft_model: If True, use MS Model; if False, use CustomAgent
             content_safety_enabled: Whether content safety is enabled
+            candidate_id: Optional candidate ID for conversation state tracking
+            extracted_contact_info: Extracted contact information from current message
 
         Returns:
             Agent response string
         """
+        # Update conversation state with extracted info
+        if candidate_id and extracted_contact_info:
+            conversation_state = conversation_manager.update_conversation(
+                candidate_id, extracted_contact_info
+            )
+        else:
+            conversation_state = conversation_manager.get_or_create_conversation(candidate_id)
+
         if use_microsoft_model:
             response = self.get_ms_model_response(user_message)
         else:
-            response = self.get_custom_agent_response(user_message)
+            # Pass conversation state to agent for context-aware responses
+            response = self.get_custom_agent_response(
+                user_message, conversation_state=conversation_state
+            )
 
         # Add content safety note if enabled
         if content_safety_enabled:

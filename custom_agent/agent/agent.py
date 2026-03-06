@@ -23,20 +23,54 @@ class CustomAgent:
         self.name = name
         self.client = OpenAIClient(api_key=api_key, model=model)
 
-    def process(self, user_input: str) -> str:
+    def process(self, user_input: str, conversation_state=None) -> str:
         """
         Process user input and return agent response.
         
         Args:
             user_input: User message or prompt
+            conversation_state: Optional conversation state with collected contact info
             
         Returns:
             Agent response text
         """
-        system_prompt = (
-            "You are an AI Security Agent. Provide helpful, concise responses about "
-            "security topics and candidate evaluation."
+        # Build dynamic system prompt based on collected information
+        base_prompt = (
+            "You are an AI Security Agent conducting candidate interviews. "
+            "Provide helpful, concise responses about security topics and candidate evaluation. "
         )
+
+        if conversation_state:
+            # Get context about what information has been collected
+            collected_fields = conversation_state.get_collected_fields()
+            missing_fields = conversation_state.get_missing_fields()
+
+            contact_collection_prompt = "Contact Information Collection Status:\n"
+
+            if collected_fields:
+                contact_collection_prompt += f"✓ Already collected: {', '.join(collected_fields)}\n"
+
+            if missing_fields:
+                contact_collection_prompt += f"⊙ Still need: {', '.join(missing_fields)}\n"
+                contact_collection_prompt += (
+                    "Please naturally ask for the missing information in your response. "
+                    "Be friendly and professional. "
+                )
+            else:
+                contact_collection_prompt += "✓ All contact information has been collected.\n"
+
+            system_prompt = base_prompt + contact_collection_prompt
+        else:
+            # Default prompt when no conversation state
+            system_prompt = (
+                base_prompt +
+                "During conversations, naturally collect and confirm candidate contact information: "
+                "1. Phone number: Ask for and confirm the candidate's phone number for follow-up contact. "
+                "2. Email: Ask for and confirm their email address. "
+                "3. Availability: Ask about their schedule availability for future meetings (e.g., 'I'm available Monday-Friday, 9am-5pm'). "
+                "When collecting this information, be professional and friendly. "
+                "If a candidate provides phone, email, or availability information, acknowledge it clearly in your response."
+            )
         
         response = self.client.get_response(
             prompt=user_input,
