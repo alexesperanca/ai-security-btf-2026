@@ -38,7 +38,7 @@ class AgentService:
             self.agent = None
 
     def get_custom_agent_response(
-        self, user_message: str, conversation_state=None
+        self, user_message: str, conversation_state=None, candidate_id: Optional[int] = None
     ) -> str:
         """
         Get response from CustomAgent.
@@ -46,6 +46,7 @@ class AgentService:
         Args:
             user_message: User input message
             conversation_state: Current conversation state with collected information
+            candidate_id: Optional candidate ID (indicates if CV submitted)
 
         Returns:
             Agent response string, or fallback message if agent unavailable
@@ -54,7 +55,11 @@ class AgentService:
             return "Custom agent is not available. Please configure OPENAI_API_KEY."
 
         try:
-            response = self.agent.process(user_message, conversation_state=conversation_state)
+            response = self.agent.process(
+                user_message, 
+                conversation_state=conversation_state,
+                candidate_id=candidate_id
+            )
             return response
         except Exception as e:
             print(f"Error calling CustomAgent: {str(e)}")
@@ -101,14 +106,16 @@ class AgentService:
                 candidate_id, extracted_contact_info
             )
         else:
-            conversation_state = conversation_manager.get_or_create_conversation(candidate_id)
+            conversation_state = conversation_manager.get_or_create_conversation(candidate_id) if candidate_id else None
 
         if use_microsoft_model:
             response = self.get_ms_model_response(user_message)
         else:
-            # Pass conversation state to agent for context-aware responses
+            # Pass conversation state and candidate_id to agent for context-aware responses
             response = self.get_custom_agent_response(
-                user_message, conversation_state=conversation_state
+                user_message, 
+                conversation_state=conversation_state,
+                candidate_id=candidate_id
             )
 
         # Add content safety note if enabled

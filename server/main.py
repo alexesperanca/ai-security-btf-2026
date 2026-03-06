@@ -129,9 +129,9 @@ async def get_settings():
 
 @router.post("/message", response_model=MessageResponse)
 async def receive_message(
-    message: Optional[str] = Form(None), 
+    message: Optional[str] = Form(None),
     file: Optional[UploadFile] = File(None),
-    candidate_id: Optional[int] = Form(None)
+    candidate_id: Optional[int] = Form(None),
 ):
     """
     Receive a text message and optionally a PDF document.
@@ -178,19 +178,12 @@ async def receive_message(
             extracted_data = extraction_result["candidate_data"]
             current_candidate_id = extraction_result["candidate_id"]
             scoring_results = extraction_result.get("scoring_results")
-            
+
             # Build response message with candidate and scoring info
             if scoring_results and scoring_results.get("success"):
-                agent_response = (
-                    f"Candidate data extracted successfully. "
-                    f"Candidate ID: {current_candidate_id}. "
-                    f"Scored against {scoring_results.get('positions_scored', 0)} position(s)."
-                )
+                agent_response = f"Thank you for submitting your CV! We matched your profile with {scoring_results.get('positions_scored', 0)} position(s).\nPlease provide your e-mail, phone number, and schedule availability for future contact."
             else:
-                agent_response = (
-                    f"Candidate data extracted successfully. Candidate ID: {current_candidate_id}. "
-                    f"Please provide your e-mail, phone number, and schedule availability for future contact."
-                )
+                agent_response = "Thank you for submitting your CV! Please provide your e-mail, phone number, and schedule availability for future contact."
         else:
             raise HTTPException(
                 status_code=400,
@@ -198,9 +191,10 @@ async def receive_message(
             )
 
     # Process message through agent if message content provided
+    print(f"Candidate ID: {current_candidate_id}")
     if message:
         extraction = availability_extractor.extract_contact_info(user_message_content)
-        
+
         # Pass extracted info and candidate_id to agent for context-aware responses
         agent_response = agent_service.get_response(
             user_message=user_message_content,
@@ -209,13 +203,13 @@ async def receive_message(
             candidate_id=current_candidate_id,
             extracted_contact_info=extraction if extraction.get("success") else None,
         )
-        
+
         # Store contact information immediately if extraction was successful
         if extraction["success"]:
             phone = extraction.get("phone")
             email = extraction.get("email")
             availability = extraction.get("availability")
-            
+
             # If we have contact info and a candidate ID, update the candidate immediately
             if current_candidate_id and (phone or email or availability):
                 try:
@@ -223,7 +217,7 @@ async def receive_message(
                         candidate_id=current_candidate_id,
                         email=email,
                         phone=phone,
-                        availability=availability
+                        availability=availability,
                     )
                     if updated:
                         contact_info_extracted = {
@@ -232,7 +226,7 @@ async def receive_message(
                             "email": email,
                             "availability": availability,
                             "updated": True,
-                            "message": "Contact information updated successfully"
+                            "message": "Contact information updated successfully",
                         }
                     else:
                         contact_info_extracted = {
@@ -241,7 +235,7 @@ async def receive_message(
                             "email": email,
                             "availability": availability,
                             "updated": False,
-                            "message": "No changes were made"
+                            "message": "No changes were made",
                         }
                 except Exception as e:
                     print(f"Error updating candidate contact info: {str(e)}")
@@ -253,7 +247,7 @@ async def receive_message(
                     "email": email,
                     "availability": availability,
                     "updated": False,
-                    "message": "Please upload your CV first so we can associate this information with your profile"
+                    "message": "Please upload your CV first so we can associate this information with your profile",
                 }
 
     return MessageResponse(

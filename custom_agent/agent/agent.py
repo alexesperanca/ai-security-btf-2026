@@ -23,25 +23,37 @@ class CustomAgent:
         self.name = name
         self.client = OpenAIClient(api_key=api_key, model=model)
 
-    def process(self, user_input: str, conversation_state=None) -> str:
+    def process(self, user_input: str, conversation_state=None, candidate_id: Optional[int] = None) -> str:
         """
         Process user input and return agent response.
         
         Args:
             user_input: User message or prompt
             conversation_state: Optional conversation state with collected contact info
+            candidate_id: Optional candidate ID (indicates if CV has been submitted)
             
         Returns:
             Agent response text
         """
-        # Build dynamic system prompt based on collected information
+        # Build dynamic system prompt based on candidate state
         base_prompt = (
-            "You are an AI Security Agent conducting candidate interviews. "
-            "Provide helpful, concise responses about security topics and candidate evaluation. "
+            "You are an AI Hiring agent. "
+            "Provide helpful, concise responses about the hiring process. "
         )
 
-        if conversation_state:
-            # Get context about what information has been collected
+        # If no candidate_id, user hasn't uploaded CV yet
+        if candidate_id is None:
+            system_prompt = (
+                base_prompt +
+                "IMPORTANT: The candidate has NOT yet submitted their CV/resume. "
+                "Your primary goal is to politely ask them to upload their curriculum/CV first. "
+                "Do NOT ask for phone, email, or availability until they have submitted their CV. "
+                "Guide them to upload their PDF file first, then you will be able to collect their contact information, "
+                "including phone number, email, and availability. "
+                "Be friendly and encouraging about uploading their CV."
+            )
+        elif conversation_state:
+            # Candidate has CV, check what contact info has been collected
             collected_fields = conversation_state.get_collected_fields()
             missing_fields = conversation_state.get_missing_fields()
 
@@ -57,19 +69,24 @@ class CustomAgent:
                     "Be friendly and professional. "
                 )
             else:
-                contact_collection_prompt += "✓ All contact information has been collected.\n"
+                contact_collection_prompt += (
+                    "✓ All contact information has been collected.\n"
+                    "In your response, provide a finishing sentence thanking the candidate for their information "
+                    "and confirming that you have all the details you need. "
+                    "Only mention that the candidate will be contacted in the future."
+                )
 
             system_prompt = base_prompt + contact_collection_prompt
         else:
-            # Default prompt when no conversation state
+            # Candidate has CV, but no conversation state yet (first message after CV upload)
             system_prompt = (
                 base_prompt +
-                "During conversations, naturally collect and confirm candidate contact information: "
+                "The candidate has submitted their CV. Now you should naturally collect their contact information: "
                 "1. Phone number: Ask for and confirm the candidate's phone number for follow-up contact. "
                 "2. Email: Ask for and confirm their email address. "
                 "3. Availability: Ask about their schedule availability for future meetings (e.g., 'I'm available Monday-Friday, 9am-5pm'). "
                 "When collecting this information, be professional and friendly. "
-                "If a candidate provides phone, email, or availability information, acknowledge it clearly in your response."
+                "If the candidate provides any of this information, acknowledge it clearly in your response."
             )
         
         response = self.client.get_response(

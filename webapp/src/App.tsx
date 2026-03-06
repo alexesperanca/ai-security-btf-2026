@@ -13,6 +13,7 @@ const App: FC = () => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState<string>('');
   const [file, setFile] = useState<File | null>(null);
+  const [candidateId, setCandidateId] = useState<number | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -60,6 +61,11 @@ const App: FC = () => {
         formData.append('file', file);
       }
 
+      // Include candidate_id if available (from previous CV upload)
+      if (candidateId) {
+        formData.append('candidate_id', candidateId.toString());
+      }
+
       const response = await fetch(API_ENDPOINT, {
         method: 'POST',
         body: formData,
@@ -71,6 +77,11 @@ const App: FC = () => {
       }
 
       const responseData = await response.json();
+
+      // Extract and store candidate_id from response (especially from file uploads)
+      if (responseData.candidate_id && !candidateId) {
+        setCandidateId(responseData.candidate_id);
+      }
 
       // Add agent response to chat
       const agentMessage: ChatMessage = {
