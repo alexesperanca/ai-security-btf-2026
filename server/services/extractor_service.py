@@ -1,15 +1,14 @@
 """Extractor service for handling PDF extraction and candidate data parsing"""
 
-import os
 import sys
-from typing import Optional, Dict, Any
+from typing import Dict, Any
 from pathlib import Path
 
 # Add parent directory to path to import custom_agent
 project_root = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(project_root))
 
-from custom_agent.agent.extractor import Extractor
+from agent.custom_agent.agent.extractor import Extractor
 
 
 class ExtractorService:
@@ -23,12 +22,7 @@ class ExtractorService:
     def _initialize_extractor(self):
         """Initialize Extractor with API key"""
         try:
-            api_key = os.getenv("OPENAI_API_KEY")
-            if not api_key:
-                print("WARNING: OPENAI_API_KEY not set. Extractor may not work.")
-                return
-
-            self.extractor = Extractor(api_key=api_key)
+            self.extractor = Extractor()
             print("✓ PDF Extractor initialized successfully")
         except Exception as e:
             print(f"ERROR initializing Extractor: {str(e)}")
@@ -84,9 +78,7 @@ class ExtractorService:
         }
 
     def extract_candidate(
-        self,
-        file_obj,
-        use_microsoft_model: bool = False
+        self, file_obj, use_microsoft_model: bool = False
     ) -> Dict[str, Any]:
         """
         Route extraction request to appropriate extractor based on settings.

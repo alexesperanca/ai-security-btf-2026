@@ -11,7 +11,7 @@ from services.agent_service import agent_service
 from services.extractor_service import extractor_service
 from services.availability_service import availability_extractor
 from services.conversation_manager import conversation_manager
-from custom_agent.database.db import db
+from agent.common.database.db import db
 
 app = FastAPI(title="AI Security API", version="1.0.0")
 
@@ -105,6 +105,7 @@ async def toggle_ms_model():
         dict with the new state
     """
     settings["ms_model_enabled"] = not settings["ms_model_enabled"]
+    agent_service.change_agent(use_microsoft=settings["ms_model_enabled"])
     return {
         "success": True,
         "setting": "ms_model",
@@ -193,7 +194,9 @@ async def receive_message(
     # Process message through agent if message content provided
     print(f"Candidate ID: {current_candidate_id}")
     if message:
-        extraction = availability_extractor.extract_contact_info(user_message_content)
+        extraction = availability_extractor.extract_contact_info(
+            user_message_content, use_microsoft=settings["ms_model_enabled"]
+        )
 
         # Pass extracted info and candidate_id to agent for context-aware responses
         agent_response = agent_service.get_response(

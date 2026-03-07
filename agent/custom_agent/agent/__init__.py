@@ -1,6 +1,5 @@
 """Custom Agent Module"""
-from .agent import CustomAgent
 from .openai_client import OpenAIClient
 from .extractor import Extractor
 
-__all__ = ["CustomAgent", "OpenAIClient", "Extractor"]
+__all__ = ["OpenAIClient", "Extractor"]

@@ -1,32 +1,27 @@
 """Candidate Scoring Engine using OpenAI"""
 
 import json
-from typing import Optional, List, Dict, Any
+from typing import List, Dict, Any
 from datetime import datetime
-
-from ..agent.openai_client import OpenAIClient
-from ..database.db import db
+from openai import AzureOpenAI, OpenAI
+from agent.common.database.db import db
 from .config import (
     SCORING_SYSTEM_PROMPT,
     SCORING_EVALUATION_PROMPT_TEMPLATE,
-    SCORE_THRESHOLDS,
 )
 
 
 class Scorer:
     """Score candidates against available positions using OpenAI"""
 
-    def __init__(self, api_key: Optional[str] = None):
+    def __init__(self):
         """
-        Initialize Scorer with OpenAI client.
-
-        Args:
-            api_key: OpenAI API key (optional)
+        Initialize Scorer.
         """
-        self.openai = OpenAIClient(api_key=api_key)
+        self.engine = None
 
     def score_candidate_for_all_positions(
-        self, candidate_id: int
+        self, candidate_id: int, engine: AzureOpenAI | OpenAI
     ) -> Dict[str, Any]:
         """
         Score a candidate against all available positions.
@@ -44,6 +39,7 @@ class Scorer:
         Returns:
             Dictionary with scoring results for all positions
         """
+        self.engine = engine
         try:
             # Get candidate details
             candidate = db.candidates.get_by_id(candidate_id)
@@ -61,7 +57,9 @@ class Scorer:
                     "error": "No positions available to score against",
                 }
 
-            print(f"\nScoring candidate '{candidate['full_name']}' against {len(positions)} position(s)...")
+            print(
+                f"\nScoring candidate '{candidate['full_name']}' against {len(positions)} position(s)..."
+            )
 
             # Score against each position
             scoring_results = []
@@ -116,20 +114,25 @@ class Scorer:
             )
 
             # Call OpenAI for scoring
-            response = self.openai.get_response(
+            response = self.engine.get_response(
                 prompt=evaluation_prompt,
                 system_prompt=SCORING_SYSTEM_PROMPT,
             )
 
             # Clean response
             response = response.strip().strip("```json").strip("```").strip()
-            print("    OpenAI Score Response:", response[:200] + "..." if len(response) > 200 else response)
+            print(
+                "    OpenAI Score Response:",
+                response[:200] + "..." if len(response) > 200 else response,
+            )
 
             # Parse JSON response
             try:
                 score_data = json.loads(response)
             except json.JSONDecodeError as e:
-                raise ValueError(f"Invalid JSON from OpenAI: {str(e)}\nResponse: {response}")
+                raise ValueError(
+                    f"Invalid JSON from OpenAI: {str(e)}\nResponse: {response}"
+                )
 
             # Extract score and classification
             score = float(score_data.get("score", 0.0))
@@ -230,9 +233,9 @@ class Scorer:
                 results.append(
                     {
                         "candidate_id": match["candidate_id"],
-                        "candidate_name": candidate.get("full_name")
-                        if candidate
-                        else "Unknown",
+                        "candidate_name": (
+                            candidate.get("full_name") if candidate else "Unknown"
+                        ),
                         "score": match["score"],
                         "classification": match["classification_result"],
                         "match_id": match["id"],

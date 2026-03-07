@@ -7,21 +7,21 @@ from typing import Optional, Dict, Any
 from pathlib import Path
 
 from .openai_client import OpenAIClient
-from ..database.db import db
-from ..scoring.scorer import scorer
+from agent.common.database.db import db
+from agent.common.scoring.scorer import scorer
 
 
 class Extractor:
     """Extract candidate information from PDF files"""
 
-    def __init__(self, api_key: Optional[str] = None):
+    def __init__(self):
         """
         Initialize PDF extractor.
 
         Args:
             api_key: OpenAI API key (optional)
         """
-        self.openai = OpenAIClient(api_key=api_key)
+        self.openai = OpenAIClient()
 
     def extract_text_from_pdf(self, pdf_file_path: str) -> str:
         """
@@ -131,7 +131,7 @@ class Extractor:
             candidate_id = None
             is_update = False
             scoring_results = None
-            
+
             if auto_save:
                 try:
                     candidate_id, is_update = db.candidates.insert_or_update(
@@ -146,11 +146,13 @@ class Extractor:
                         education=candidate_data.get("education"),
                         certifications=candidate_data.get("certifications"),
                     )
-                    
+
                     # Step 4: Score candidate against all positions if requested
                     if auto_score and candidate_id:
-                        scoring_results = scorer.score_candidate_for_all_positions(candidate_id)
-                        
+                        scoring_results = scorer.score_candidate_for_all_positions(
+                            candidate_id, self.openai
+                        )
+
                 except Exception as e:
                     raise Exception(f"Error saving to database: {str(e)}")
 
