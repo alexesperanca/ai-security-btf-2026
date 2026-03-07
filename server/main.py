@@ -7,8 +7,19 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from utils.validation import validate_file_extension
+from services.agent_service import agent_service
+from services.extractor_service import extractor_service
+from services.availability_service import availability_extractor
+from services.conversation_manager import conversation_manager
+from custom_agent.database.db import db
 
 app = FastAPI(title="AI Security API", version="1.0.0")
+
+# Global settings
+settings = {
+    "content_safety_enabled": False,
+    "ms_model_enabled": False,
+}
 
 # Enable CORS
 app.add_middleware(
@@ -35,6 +46,13 @@ class MessageResponse(BaseModel):
 
     success: bool
     message: str
+    user_message: str
+    agent_response: Optional[str] = None
+    file_name: Optional[str] = None
+    extracted_candidate: Optional[dict] = None
+    candidate_id: Optional[int] = None
+    scoring_results: Optional[dict] = None
+    contact_info_extracted: Optional[dict] = None
     data: Optional[dict] = None
 
 
@@ -62,59 +80,186 @@ async def get_items():
     return {"items": []}
 
 
-@router.get("/response")
-async def get_response():
+@router.post("/settings/toggle-content-safety")
+async def toggle_content_safety():
     """
-    Get a dummy response from the agent.
-
-    This is a placeholder endpoint that returns a dummy agent response.
-    In a real scenario, this would process the message and return an actual response.
+    Toggle content safety feature on/off.
 
     Returns:
-        dict with the agent's response
+        dict with the new state
+    """
+    settings["content_safety_enabled"] = not settings["content_safety_enabled"]
+    return {
+        "success": True,
+        "setting": "content_safety",
+        "enabled": settings["content_safety_enabled"],
+    }
+
+
+@router.post("/settings/toggle-foundry-model")
+async def toggle_ms_model():
+    """
+    Toggle Microsoft model feature on/off.
+
+    Returns:
+        dict with the new state
+    """
+    settings["ms_model_enabled"] = not settings["ms_model_enabled"]
+    return {
+        "success": True,
+        "setting": "ms_model",
+        "enabled": settings["ms_model_enabled"],
+    }
+
+
+@router.get("/settings")
+async def get_settings():
+    """
+    Get current settings.
+
+    Returns:
+        dict with all current settings
     """
     return {
         "success": True,
-        "response": "This is an interesting message. I'm processing your input...",
-        "agent": "AI Security Agent",
+        "content_safety_enabled": settings["content_safety_enabled"],
+        "ms_model_enabled": settings["ms_model_enabled"],
     }
 
 
 @router.post("/message", response_model=MessageResponse)
 async def receive_message(
-    message: Optional[str] = Form(None), file: Optional[UploadFile] = File(None)
+    message: Optional[str] = Form(None),
+    file: Optional[UploadFile] = File(None),
+    candidate_id: Optional[int] = Form(None),
 ):
     """
     Receive a text message and optionally a PDF document.
 
+    Processing logic:
+    - If file is uploaded: Extract candidate data and save to database (extractor_service)
+    - If only message: Process through AI agent (agent_service)
+    - If message + candidate_id: Extract contact info and update candidate
+    - If both file and message: Extract candidate first, then process message
+
     Args:
         message: Optional text message
         file: Optional PDF file
+        candidate_id: Optional candidate ID for updating contact information
 
     Returns:
-        MessageResponse with success status and message content
+        MessageResponse with success status and appropriate response data
     """
     if not message and not file:
         raise HTTPException(
             status_code=400, detail="Either message or file must be provided"
         )
 
+    # Prepare user message
+    user_message_content = message.strip() if message else "File uploaded"
+    extracted_data = None
+    current_candidate_id = candidate_id
+    scoring_results = None
+    contact_info_extracted = None
+
+    # Process file extraction if file is provided
+    agent_response = None
     if file:
         is_valid, error_message = validate_file_extension(file)
         if not is_valid:
             raise HTTPException(status_code=400, detail=error_message)
 
-    response_data = {
-        "message_content": message or "File only submission",
-        "has_file": file is not None,
-        "file_name": file.filename if file else None,
-        "file_size": file.size if file else None,
-    }
+        # Extract candidate data from PDF
+        extraction_result = extractor_service.extract_candidate(
+            file_obj=file, use_microsoft_model=settings["ms_model_enabled"]
+        )
+
+        if extraction_result["success"]:
+            extracted_data = extraction_result["candidate_data"]
+            current_candidate_id = extraction_result["candidate_id"]
+            scoring_results = extraction_result.get("scoring_results")
+
+            # Build response message with candidate and scoring info
+            if scoring_results and scoring_results.get("success"):
+                agent_response = f"Thank you for submitting your CV! We matched your profile with {scoring_results.get('positions_scored', 0)} position(s).\nPlease provide your e-mail, phone number, and schedule availability for future contact."
+            else:
+                agent_response = "Thank you for submitting your CV! Please provide your e-mail, phone number, and schedule availability for future contact."
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail=f"PDF extraction failed: {extraction_result['error']}",
+            )
+
+    # Process message through agent if message content provided
+    print(f"Candidate ID: {current_candidate_id}")
+    if message:
+        extraction = availability_extractor.extract_contact_info(user_message_content)
+
+        # Pass extracted info and candidate_id to agent for context-aware responses
+        agent_response = agent_service.get_response(
+            user_message=user_message_content,
+            use_microsoft_model=settings["ms_model_enabled"],
+            content_safety_enabled=settings["content_safety_enabled"],
+            candidate_id=current_candidate_id,
+            extracted_contact_info=extraction if extraction.get("success") else None,
+        )
+
+        # Store contact information immediately if extraction was successful
+        if extraction["success"]:
+            phone = extraction.get("phone")
+            email = extraction.get("email")
+            availability = extraction.get("availability")
+
+            # If we have contact info and a candidate ID, update the candidate immediately
+            if current_candidate_id and (phone or email or availability):
+                try:
+                    updated = db.candidates.update_contact_info(
+                        candidate_id=current_candidate_id,
+                        email=email,
+                        phone=phone,
+                        availability=availability,
+                    )
+                    if updated:
+                        contact_info_extracted = {
+                            "candidate_id": current_candidate_id,
+                            "phone": phone,
+                            "email": email,
+                            "availability": availability,
+                            "updated": True,
+                            "message": "Contact information updated successfully",
+                        }
+                    else:
+                        contact_info_extracted = {
+                            "candidate_id": current_candidate_id,
+                            "phone": phone,
+                            "email": email,
+                            "availability": availability,
+                            "updated": False,
+                            "message": "No changes were made",
+                        }
+                except Exception as e:
+                    print(f"Error updating candidate contact info: {str(e)}")
+            elif phone or email or availability:
+                # Contact info provided but no candidate ID
+                contact_info_extracted = {
+                    "candidate_id": None,
+                    "phone": phone,
+                    "email": email,
+                    "availability": availability,
+                    "updated": False,
+                    "message": "Please upload your CV first so we can associate this information with your profile",
+                }
 
     return MessageResponse(
         success=True,
-        message="Message and file received successfully",
-        data=response_data,
+        message="Message/file processed successfully",
+        user_message=user_message_content,
+        agent_response=agent_response,
+        file_name=file.filename if file else None,
+        extracted_candidate=extracted_data,
+        candidate_id=current_candidate_id,
+        scoring_results=scoring_results,
+        contact_info_extracted=contact_info_extracted,
     )
 
 

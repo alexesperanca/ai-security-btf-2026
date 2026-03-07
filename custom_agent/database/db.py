@@ -1,59 +1,72 @@
 import sqlite3
 from pathlib import Path
-from typing import Optional, List
+from typing import Optional
+
+from .models import CandidateModel, PositionModel, CandidateMatchModel
+from .seeds import DUMMY_CANDIDATES, DUMMY_POSITIONS, DUMMY_MATCHES
 
 DATABASE_PATH = Path(__file__).parent / "app.db"
 
 
 class SQLiteDatabase:
-    """Simple SQLite Database Manager"""
+    """SQLite Database Manager with modular model support"""
 
     def __init__(self, db_path: str = str(DATABASE_PATH)):
         self.db_path = db_path
         self.conn: Optional[sqlite3.Connection] = None
         self.initialize()
 
+        # Initialize models with the shared connection
+        self.candidates = CandidateModel(self.conn)
+        self.positions = PositionModel(self.conn)
+        self.matches = CandidateMatchModel(self.conn)
+        
+        # Populate with seed data if empty
+        self._seed_data()
+
     def initialize(self):
-        """Initialize database connection and create tables"""
+        """Initialize database connection"""
         self.conn = sqlite3.connect(self.db_path)
         self.conn.row_factory = sqlite3.Row
-        self._create_tables()
 
-    def _create_tables(self):
-        """Create base tables"""
-        cursor = self.conn.cursor()
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS items (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                description TEXT,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        """)
-        self.conn.commit()
-
-    def insert_item(self, name: str, description: str = None) -> int:
-        """Insert a new item"""
-        cursor = self.conn.cursor()
-        cursor.execute(
-            "INSERT INTO items (name, description) VALUES (?, ?)",
-            (name, description)
-        )
-        self.conn.commit()
-        return cursor.lastrowid
-
-    def get_items(self) -> List[dict]:
-        """Retrieve all items"""
-        cursor = self.conn.cursor()
-        cursor.execute("SELECT * FROM items")
-        return [dict(row) for row in cursor.fetchall()]
-
-    def get_item(self, item_id: int) -> Optional[dict]:
-        """Retrieve a single item by ID"""
-        cursor = self.conn.cursor()
-        cursor.execute("SELECT * FROM items WHERE id = ?", (item_id,))
-        row = cursor.fetchone()
-        return dict(row) if row else None
+    def _seed_data(self):
+        """Populate database with dummy data if empty"""
+        try:
+            # Check if candidates table is empty
+            cursor = self.conn.cursor()
+            cursor.execute("SELECT COUNT(*) FROM candidates")
+            candidate_count = cursor.fetchone()[0]
+            
+            if candidate_count == 0:
+                print("Seeding database with dummy data...")
+                
+                # Insert candidates
+                candidate_ids = []
+                for candidate_data in DUMMY_CANDIDATES:
+                    cid, _ = self.candidates.insert_or_update(**candidate_data)
+                    candidate_ids.append(cid)
+                
+                # Insert positions
+                position_ids = []
+                for position_data in DUMMY_POSITIONS:
+                    pid = self.positions.insert(**position_data)
+                    position_ids.append(pid)
+                
+                # Insert matches
+                for match_data in DUMMY_MATCHES:
+                    self.matches.insert(
+                        position_id=match_data["position_id"],
+                        candidate_id=match_data["candidate_id"],
+                        score=match_data["score"],
+                        classification_result=match_data["classification"],
+                        metadata={"auto_generated": True}
+                    )
+                
+                print(f"✓ Seeded {len(candidate_ids)} candidates")
+                print(f"✓ Seeded {len(position_ids)} positions")
+                print(f"✓ Seeded {len(DUMMY_MATCHES)} matches")
+        except Exception as e:
+            print(f"Error seeding database: {str(e)}")
 
     def close(self):
         """Close database connection"""
