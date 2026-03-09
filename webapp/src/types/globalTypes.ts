@@ -21,6 +21,8 @@ export interface ChatMessage {
 export interface ChatHeaderProps {
   title?: string
   subtitle?: string
+  msModel?: boolean
+  onToggleMsModel?: (checked: boolean) => void
 }
 
 /**

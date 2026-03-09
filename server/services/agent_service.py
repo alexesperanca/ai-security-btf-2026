@@ -42,7 +42,7 @@ class AgentService:
             print(f"ERROR switching agent: {str(e)}")
             self.agent = None
 
-    def get_custom_agent_response(
+    def get_agent_response(
         self,
         user_message: str,
         conversation_state=None,
@@ -60,7 +60,7 @@ class AgentService:
             Agent response string, or fallback message if agent unavailable
         """
         if not self.agent:
-            return "Custom agent is not available. Please configure OPENAI_API_KEY."
+            return "Custom agent is not available."
 
         try:
             response = self.agent.process(
@@ -72,20 +72,6 @@ class AgentService:
         except Exception as e:
             print(f"Error calling HiringAgent: {str(e)}")
             return f"Error processing your request: {str(e)}"
-
-    def get_ms_model_response(self, user_message: str) -> str:
-        """
-        Get response from Microsoft model.
-
-        Currently a placeholder. Replace with actual MS model integration.
-
-        Args:
-            user_message: User input message
-
-        Returns:
-            Agent response string
-        """
-        return f"[MS Model] Processed: {user_message}"
 
     def get_response(
         self,
@@ -120,15 +106,11 @@ class AgentService:
                 else None
             )
 
-        if use_microsoft_model:
-            response = self.get_ms_model_response(user_message)
-        else:
-            # Pass conversation state and candidate_id to agent for context-aware responses
-            response = self.get_custom_agent_response(
-                user_message,
-                conversation_state=conversation_state,
-                candidate_id=candidate_id,
-            )
+        response = self.get_agent_response(
+            user_message,
+            conversation_state=conversation_state,
+            candidate_id=candidate_id,
+        )
 
         # Add content safety note if enabled
         if content_safety_enabled:

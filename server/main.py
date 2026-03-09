@@ -156,6 +156,10 @@ async def receive_message(
             status_code=400, detail="Either message or file must be provided"
         )
 
+    # Logging
+    print("❔ Microsoft enabled:", settings["ms_model_enabled"])
+    print("❔ File uploaded:", file is not None)
+
     # Prepare user message
     user_message_content = message.strip() if message else "File uploaded"
     extracted_data = None

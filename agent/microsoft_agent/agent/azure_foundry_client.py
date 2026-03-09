@@ -16,19 +16,19 @@ class AzureFoundryClient:
         Initialize Azure Foundry client.
         """
         self.api_key = os.getenv("AZURE_API_KEY")
-        self.model = os.getenv("AZURE_MODEL", "gpt-3.5-turbo")
-        self.endpoint = os.getenv("AZURE_API_ENDPOINT")
+        self.model = os.getenv("OPENAI_MODEL", "gpt-3.5-turbo")
+        self.endpoint = os.getenv("AZURE_OPENAI_ENDPOINT")
+        self.api_version = os.getenv("OPENAI_API_VERSION")
 
         if not self.api_key:
             raise ValueError("AZURE_API_KEY environment variable not set")
 
         try:
-            self.client = None
-            # self.client = AzureOpenAI(
-            #     api_key=self.api_key,
-            #     api_version="2024-02-01",
-            #     azure_endpoint=self.endpoint,
-            # )
+            self.client = AzureOpenAI(
+                azure_endpoint=self.endpoint,
+                api_key=self.api_key,
+                api_version=self.api_version,
+            )
         except ImportError:
             raise ImportError("openai library not installed. Run: pip install openai")
 
