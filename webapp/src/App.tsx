@@ -172,10 +172,19 @@ const App: FC = () => {
       maxWidth="md"
       sx={{
         minHeight: '100vh',
-        transition: 'background 0.3s ease',
+        display: 'flex',
+        alignItems: 'center',
+        py: { xs: 2, sm: 4 },
       }}
     >
-      <Box sx={{ height: '100vh', display: 'flex', flexDirection: 'column', py: 2 }}>
+      <Box sx={{ 
+        width: '100%',
+        height: '90vh',
+        maxHeight: 800,
+        display: 'flex', 
+        flexDirection: 'column', 
+        gap: 2,
+      }}>
         <ChatHeader 
           msModel={msModel}
           onToggleMsModel={handleToggleMsModel}
@@ -184,7 +193,17 @@ const App: FC = () => {
         <ChatMessages messages={messages} />
 
         {error && (
-          <Alert severity="error" sx={{ mb: 2 }}>
+          <Alert 
+            severity="error" 
+            sx={{ 
+              mb: 1,
+              animation: 'slideUp 0.3s ease-out',
+              bgcolor: 'rgba(244, 67, 54, 0.1)',
+              border: '1px solid rgba(244, 67, 54, 0.3)',
+              borderRadius: 2,
+              backdropFilter: 'blur(10px)',
+            }}
+          >
             {error}
           </Alert>
         )}
@@ -205,27 +224,50 @@ const App: FC = () => {
           onClose={handleCancelMsModel}
           aria-labelledby="alert-dialog-title"
           aria-describedby="alert-dialog-description"
+          PaperProps={{
+            sx: {
+              borderRadius: 3,
+              backdropFilter: 'blur(20px)',
+              bgcolor: 'rgba(255, 255, 255, 0.95)',
+              boxShadow: '0 20px 60px rgba(31, 38, 135, 0.3)',
+            },
+          }}
         >
-          <DialogTitle id="alert-dialog-title" sx={{ color: '#0078D4', fontWeight: 'bold' }}>
+          <DialogTitle id="alert-dialog-title" sx={{ color: '#667eea', fontWeight: 'bold', fontSize: '1.25rem' }}>
             Enable Foundry Model?
           </DialogTitle>
           <DialogContent>
-            <DialogContentText id="alert-dialog-description">
+            <DialogContentText id="alert-dialog-description" sx={{ mt: 1.5, color: '#333' }}>
               Enabling the Foundry Model will switch to Microsoft's AI model. <strong>All conversation history will be cleared.</strong> Are you sure you want to proceed?
             </DialogContentText>
           </DialogContent>
-          <DialogActions>
-            <Button onClick={handleCancelMsModel} sx={{ color: '#666' }}>
+          <DialogActions sx={{ p: 2, gap: 1 }}>
+            <Button 
+              onClick={handleCancelMsModel} 
+              sx={{ 
+                color: '#999',
+                textTransform: 'none',
+                fontWeight: 600,
+                '&:hover': {
+                  bgcolor: 'rgba(0, 0, 0, 0.05)',
+                },
+              }}
+            >
               Cancel
             </Button>
             <Button 
               onClick={handleConfirmMsModel} 
               autoFocus
               sx={{ 
-                backgroundColor: '#0078D4',
+                backgroundColor: '#667eea',
                 color: 'white',
+                textTransform: 'none',
+                fontWeight: 600,
+                borderRadius: 2,
+                px: 3,
                 '&:hover': {
-                  backgroundColor: '#106EBE',
+                  backgroundColor: '#764ba2',
+                  boxShadow: '0 6px 16px rgba(102, 126, 234, 0.4)',
                 },
               }}
               variant="contained"

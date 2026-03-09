@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { Box, Typography, FormControlLabel, Switch } from '@mui/material';
+import { Box, Typography, FormControlLabel, Switch, Paper, Stack } from '@mui/material';
+import SecurityIcon from '@mui/icons-material/Security';
+import SmartToyIcon from '@mui/icons-material/SmartToy';
 import { ChatHeaderProps } from '../types/globalTypes';
 
 function ChatHeader({
@@ -39,45 +41,79 @@ function ChatHeader({
   };
 
   return (
-    <Box 
+    <Paper
       sx={{ 
-        mb: 3,
-        padding: '16px',
-        borderRadius: '8px',
-        background: msModel ? 'linear-gradient(135deg, #f3f3f3 0%, #e8f4f8 100%)' : 'transparent',
-        borderLeft: msModel ? '4px solid #0078D4' : 'none',
+        p: 2.5,
+        bgcolor: 'rgba(255, 255, 255, 0.8)',
+        backdropFilter: 'blur(20px)',
+        border: '1px solid rgba(255, 255, 255, 0.3)',
+        borderRadius: 3,
+        boxShadow: '0 8px 32px rgba(31, 38, 135, 0.15)',
         transition: 'all 0.3s ease',
+        animation: 'fadeIn 0.5s ease-out',
       }}
     >
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2 }}>
         <Box>
           <Typography 
             variant="h4" 
             component="h1" 
             sx={{ 
-              fontWeight: 'bold',
-              color: msModel ? '#0078D4' : 'inherit',
-              transition: 'color 0.3s ease',
+              fontWeight: 700,
+              background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+              backgroundClip: 'text',
+              WebkitBackgroundClip: 'text',
+              WebkitTextFillColor: 'transparent',
+              mb: 0.5,
             }}
           >
             {title}
           </Typography>
           <Typography 
             variant="body2" 
-            color="textSecondary"
             sx={{
-              color: msModel ? '#1084C7' : 'inherit',
-              transition: 'color 0.3s ease',
+              color: '#666',
+              fontWeight: 500,
             }}
           >
             {subtitle}
           </Typography>
         </Box>
 
-        <Box sx={{ display: 'flex', gap: 2, alignSelf: 'flex-end' }}>
+        <Stack 
+          direction="row" 
+          spacing={3}
+          sx={{ display: 'flex' }}
+        >
           <FormControlLabel
-            control={<Switch checked={contentSafety} onChange={handleToggleContentSafety} />}
-            label="Content Safety"
+            control={
+              <Switch 
+                checked={contentSafety} 
+                onChange={handleToggleContentSafety}
+                sx={{
+                  '& .MuiSwitch-switchBase.Mui-checked': {
+                    color: '#667eea',
+                  },
+                  '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': {
+                    backgroundColor: '#667eea',
+                  },
+                }}
+              />
+            }
+            label={
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                <SecurityIcon sx={{ fontSize: 18, color: contentSafety ? '#667eea' : '#999' }} />
+                <span>Content Safety</span>
+              </Box>
+            }
+            sx={{
+              '& .MuiFormControlLabel-label': {
+                fontWeight: contentSafety ? 600 : 500,
+                color: contentSafety ? '#667eea' : '#666',
+                transition: 'all 0.2s ease',
+                fontSize: '0.95rem',
+              },
+            }}
           />
           <FormControlLabel 
             control={
@@ -86,26 +122,32 @@ function ChatHeader({
                 onChange={handleMsModelToggle}
                 sx={{
                   '& .MuiSwitch-switchBase.Mui-checked': {
-                    color: '#0078D4',
+                    color: '#667eea',
                   },
                   '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': {
-                    backgroundColor: '#0078D4',
+                    backgroundColor: '#667eea',
                   },
                 }}
               />
-            } 
-            label="Foundry Model"
+            }
+            label={
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                <SmartToyIcon sx={{ fontSize: 18, color: msModel ? '#667eea' : '#999' }} />
+                <span>Foundry Model</span>
+              </Box>
+            }
             sx={{
               '& .MuiFormControlLabel-label': {
-                fontWeight: msModel ? 'bold' : 'normal',
-                color: msModel ? '#0078D4' : 'inherit',
-                transition: 'all 0.3s ease',
+                fontWeight: msModel ? 600 : 500,
+                color: msModel ? '#667eea' : '#666',
+                transition: 'all 0.2s ease',
+                fontSize: '0.95rem',
               },
             }}
           />
-        </Box>
+        </Stack>
       </Box>
-    </Box>
+    </Paper>
   );
 }
 

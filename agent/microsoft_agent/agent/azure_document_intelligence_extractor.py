@@ -1,13 +1,17 @@
 """Azure Document Intelligence extractor for PDF processing"""
 
-import json
 import tempfile
 import os
-from typing import Optional, Dict, Any
+from typing import Dict, Any
 from pathlib import Path
 
 from azure.ai.documentintelligence import DocumentIntelligenceClient
 from azure.core.credentials import AzureKeyCredential
+
+from agent.microsoft_agent.agent.azure_foundry_client import AzureFoundryClient
+
+from agent.common.database.db import db
+from agent.common.scoring.scorer import scorer
 
 
 class AzureDocumentIntelligenceExtractor:
@@ -41,11 +45,10 @@ class AzureDocumentIntelligenceExtractor:
             with open(pdf_file_path, "rb") as pdf_file:
                 # Read file content
                 file_content = pdf_file.read()
-                
+
                 # Use analyze_document with prebuilt model
                 poller = self.client.begin_analyze_document(
-                    model_id="prebuilt-document", 
-                    body=file_content
+                    model_id="prebuilt-read", body=file_content
                 )
                 result = poller.result()
 
@@ -59,9 +62,7 @@ class AzureDocumentIntelligenceExtractor:
         except Exception as e:
             raise Exception(f"Error extracting from PDF with Azure: {str(e)}")
 
-    def parse_azure_response(
-        self, azure_result: Any, raw_text: str
-    ) -> Dict[str, Any]:
+    def parse_azure_response(self, azure_result: Any, raw_text: str) -> Dict[str, Any]:
         """
         Parse Azure Document Intelligence response into candidate data structure.
 
@@ -86,7 +87,10 @@ class AzureDocumentIntelligenceExtractor:
 
         try:
             # Extract key-value pairs from Azure response
-            if hasattr(azure_result, "key_value_pairs") and azure_result.key_value_pairs:
+            if (
+                hasattr(azure_result, "key_value_pairs")
+                and azure_result.key_value_pairs
+            ):
                 kv_map = {}
                 for pair in azure_result.key_value_pairs:
                     if pair.key and pair.value:
@@ -121,7 +125,9 @@ class AzureDocumentIntelligenceExtractor:
             if not candidate_data["email"] and raw_text:
                 import re
 
-                email_match = re.search(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}", raw_text)
+                email_match = re.search(
+                    r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}", raw_text
+                )
                 if email_match:
                     candidate_data["email"] = email_match.group()
 
@@ -157,9 +163,6 @@ class AzureDocumentIntelligenceExtractor:
             Dictionary with extraction result, candidate ID, and scoring results if applicable
         """
         try:
-            from agent.common.database.db import db
-            from agent.common.scoring.scorer import scorer
-
             # Step 1: Extract from Azure
             extraction_result = self.extract_text_and_structure(pdf_file_path)
             raw_text = extraction_result["raw_text"]
@@ -176,6 +179,7 @@ class AzureDocumentIntelligenceExtractor:
             is_update = False
             scoring_results = None
 
+            print(f"Extracted candidate data from Azure: {candidate_data}")
             if auto_save:
                 try:
                     candidate_id, is_update = db.candidates.insert_or_update(
@@ -193,13 +197,9 @@ class AzureDocumentIntelligenceExtractor:
 
                     # Step 4: Score candidate against all positions if requested
                     if auto_score and candidate_id:
-                        # For Azure model, we need an OpenAI client for scoring
-                        # Import here to avoid circular imports
-                        from agent.custom_agent.agent.openai_client import OpenAIClient
-
-                        openai_client = OpenAIClient()
+                        azure_foundry_client = AzureFoundryClient()
                         scoring_results = scorer.score_candidate_for_all_positions(
-                            candidate_id, openai_client
+                            candidate_id, azure_foundry_client
                         )
 
                 except Exception as e:
@@ -260,9 +260,7 @@ def get_azure_extractor():
     global azure_document_intelligence_extractor
     if azure_document_intelligence_extractor is None:
         try:
-            azure_document_intelligence_extractor = (
-                AzureDocumentIntelligenceExtractor()
-            )
+            azure_document_intelligence_extractor = AzureDocumentIntelligenceExtractor()
             print("✓ Azure Document Intelligence Extractor initialized successfully")
         except Exception as e:
             print(f"WARNING: Azure Document Intelligence not configured: {str(e)}")
