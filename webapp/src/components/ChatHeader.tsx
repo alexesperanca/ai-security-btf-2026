@@ -10,38 +10,31 @@ function ChatHeader({
   msModel = false,
   onToggleMsModel,
 }: Readonly<ChatHeaderProps>) {
-  const [contentSafety, setContentSafety] = useState(false);
+  const [promptShield, setPromptShield] = useState(false);
 
   const API_SETTINGS_URL = 'http://localhost:8000/api/v1/settings';
 
-  const handleToggleContentSafety = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleTogglepromptShield = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const checked = event.target.checked;
-    // Only allow toggling if msModel is enabled
-    if (!msModel) return;
-    
     try {
-      const response = await fetch(`${API_SETTINGS_URL.replace('/settings', '')}/settings/toggle-content-safety`, {
+      const response = await fetch(`${API_SETTINGS_URL.replace('/settings', '')}/settings/toggle-prompt-shield`, {
         method: 'POST',
       });
 
       if (!response.ok) {
-        throw new Error('Failed to toggle content safety');
+        throw new Error('Failed to toggle prompt shield');
       }
 
       const data = await response.json();
-      setContentSafety(data.enabled);
+      setPromptShield(data.enabled);
     } catch (err) {
-      console.error('Error toggling content safety:', err);
-      setContentSafety(!checked);
+      console.error('Error toggling prompt shield:', err);
+      setPromptShield(!checked);
     }
   };
 
   const handleMsModelToggle = (event: React.ChangeEvent<HTMLInputElement>) => {
     const checked = event.target.checked;
-    // Reset content safety when disabling foundry model
-    if (!checked) {
-      setContentSafety(false);
-    }
     if (onToggleMsModel) {
       onToggleMsModel(checked);
     }
@@ -49,7 +42,7 @@ function ChatHeader({
 
   return (
     <Paper
-      sx={{ 
+      sx={{
         p: 2.5,
         bgcolor: 'rgba(255, 255, 255, 0.8)',
         backdropFilter: 'blur(20px)',
@@ -58,46 +51,38 @@ function ChatHeader({
         boxShadow: '0 8px 32px rgba(31, 38, 135, 0.15)',
         transition: 'all 0.3s ease',
         animation: 'fadeIn 0.5s ease-out',
-      }}
-    >
+      }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2 }}>
         <Box>
-          <Typography 
-            variant="h4" 
-            component="h1" 
-            sx={{ 
+          <Typography
+            variant="h4"
+            component="h1"
+            sx={{
               fontWeight: 700,
               background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
               backgroundClip: 'text',
               WebkitBackgroundClip: 'text',
               WebkitTextFillColor: 'transparent',
               mb: 0.5,
-            }}
-          >
+            }}>
             {title}
           </Typography>
-          <Typography 
-            variant="body2" 
+          <Typography
+            variant="body2"
             sx={{
               color: '#666',
               fontWeight: 500,
-            }}
-          >
+            }}>
             {subtitle}
           </Typography>
         </Box>
 
-        <Stack 
-          direction="row" 
-          spacing={3}
-          sx={{ display: 'flex' }}
-        >
+        <Stack direction="row" spacing={3} sx={{ display: 'flex' }}>
           <FormControlLabel
             control={
-              <Switch 
-                checked={contentSafety} 
-                onChange={handleToggleContentSafety}
-                disabled={!msModel}
+              <Switch
+                checked={promptShield}
+                onChange={handleTogglepromptShield}
                 sx={{
                   '& .MuiSwitch-switchBase.Mui-checked': {
                     color: '#667eea',
@@ -105,37 +90,31 @@ function ChatHeader({
                   '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': {
                     backgroundColor: '#667eea',
                   },
-                  '& .MuiSwitch-switchBase.Mui-disabled': {
-                    opacity: 0.5,
-                  },
-                  '& .MuiSwitch-track.Mui-disabled': {
-                    backgroundColor: '#ccc',
-                  },
                 }}
               />
             }
             label={
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <SecurityIcon sx={{ fontSize: 18, color: contentSafety ? '#667eea' : msModel ? '#999' : '#ccc' }} />
-                <span>Content Safety</span>
+                <SecurityIcon sx={{ fontSize: 18, color: promptShield ? '#667eea' : '#999' }} />
+                <span>Prompt Shield</span>
               </Box>
             }
             sx={{
-              opacity: msModel ? 1 : 0.6,
+              opacity: 1,
               transition: 'opacity 0.3s ease',
-              cursor: msModel ? 'pointer' : 'not-allowed',
+              cursor: 'pointer',
               '& .MuiFormControlLabel-label': {
-                fontWeight: contentSafety ? 600 : 500,
-                color: contentSafety ? '#667eea' : msModel ? '#666' : '#999',
+                fontWeight: promptShield ? 600 : 500,
+                color: promptShield ? '#667eea' : '#666',
                 transition: 'all 0.2s ease',
                 fontSize: '0.95rem',
               },
             }}
           />
-          <FormControlLabel 
+          <FormControlLabel
             control={
-              <Switch 
-                checked={msModel} 
+              <Switch
+                checked={msModel}
                 onChange={handleMsModelToggle}
                 sx={{
                   '& .MuiSwitch-switchBase.Mui-checked': {

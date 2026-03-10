@@ -76,8 +76,6 @@ class AgentService:
     def get_response(
         self,
         user_message: str,
-        use_microsoft_model: bool = True,
-        content_safety_enabled: bool = False,
         candidate_id: Optional[int] = None,
         extracted_contact_info: Optional[Dict[str, Any]] = None,
     ) -> str:
@@ -86,8 +84,7 @@ class AgentService:
 
         Args:
             user_message: User input message
-            use_microsoft_model: If True, use MS Model; if False, use HiringAgent
-            content_safety_enabled: Whether content safety is enabled
+            prompt_shield_enabled: Whether content safety is enabled
             candidate_id: Optional candidate ID for conversation state tracking
             extracted_contact_info: Extracted contact information from current message
 
@@ -111,10 +108,6 @@ class AgentService:
             conversation_state=conversation_state,
             candidate_id=candidate_id,
         )
-
-        # Add content safety note if enabled
-        if content_safety_enabled:
-            response += "\n\n[Content Safety: Enabled]"
 
         return response
 

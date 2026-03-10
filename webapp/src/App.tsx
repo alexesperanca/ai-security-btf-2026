@@ -1,5 +1,15 @@
 import { useState, FC, ChangeEvent } from 'react';
-import { Container, Box, Alert, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, Button } from '@mui/material';
+import {
+  Container,
+  Box,
+  Alert,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogContentText,
+  DialogActions,
+  Button,
+} from '@mui/material';
 import ChatHeader from './components/ChatHeader';
 import ChatMessages from './components/ChatMessages';
 import FilePreview from './components/FilePreview';
@@ -19,7 +29,7 @@ const App: FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [msModel, setMsModel] = useState<boolean>(false);
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
-  const [pendingMsModelState, setPendingMsModelState] = useState(false);
+  const [pendingMsModelAction, setPendingMsModelAction] = useState<'enable' | 'disable' | null>(null);
 
   const handleFileSelect = (e: ChangeEvent<HTMLInputElement>) => {
     const selectedFile = e.target.files?.[0];
@@ -36,11 +46,12 @@ const App: FC = () => {
   const handleToggleMsModel = (checked: boolean) => {
     if (checked) {
       // Show confirmation dialog when enabling
-      setPendingMsModelState(true);
+      setPendingMsModelAction('enable');
       setConfirmDialogOpen(true);
     } else {
-      // Disable without confirmation
-      disableMsModel();
+      // Show confirmation dialog when disabling
+      setPendingMsModelAction('disable');
+      setConfirmDialogOpen(true);
     }
   };
 
@@ -57,39 +68,23 @@ const App: FC = () => {
 
       const data = await response.json();
       setMsModel(data.enabled);
-      // Clear messages when enabling Foundry Model
-      if (data.enabled) {
-        setMessages([]);
-        setInput('');
-        setFile(null);
-      }
+
+      // Clear messages when toggling (both enable and disable)
+      setMessages([]);
+      setInput('');
+      setFile(null);
+      setCandidateId(null);
     } catch (err) {
       console.error('Error toggling Foundry Model:', err);
-      setMsModel(true);
+      // Reset to previous state on error
+      setMsModel(pendingMsModelAction === 'enable' ? false : true);
     }
+    setPendingMsModelAction(null);
   };
 
   const handleCancelMsModel = () => {
     setConfirmDialogOpen(false);
-    setPendingMsModelState(false);
-  };
-
-  const disableMsModel = async () => {
-    try {
-      const response = await fetch(`${API_SETTINGS_URL.replace('/settings', '')}/settings/toggle-foundry-model`, {
-        method: 'POST',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to toggle Foundry Model');
-      }
-
-      const data = await response.json();
-      setMsModel(data.enabled);
-    } catch (err) {
-      console.error('Error toggling Foundry Model:', err);
-      setMsModel(false);
-    }
+    setPendingMsModelAction(null);
   };
 
   const handleSendMessage = async () => {
@@ -168,42 +163,38 @@ const App: FC = () => {
   };
 
   return (
-    <Container 
+    <Container
       maxWidth="md"
       sx={{
         minHeight: '100vh',
         display: 'flex',
         alignItems: 'center',
         py: { xs: 2, sm: 4 },
-      }}
-    >
-      <Box sx={{ 
-        width: '100%',
-        height: '90vh',
-        maxHeight: 800,
-        display: 'flex', 
-        flexDirection: 'column', 
-        gap: 2,
       }}>
-        <ChatHeader 
-          msModel={msModel}
-          onToggleMsModel={handleToggleMsModel}
-        />
+      <Box
+        sx={{
+          width: '100%',
+          height: '90vh',
+          maxHeight: 800,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 2,
+        }}>
+        <ChatHeader msModel={msModel} onToggleMsModel={handleToggleMsModel} />
 
         <ChatMessages messages={messages} />
 
         {error && (
-          <Alert 
-            severity="error" 
-            sx={{ 
+          <Alert
+            severity="error"
+            sx={{
               mb: 1,
               animation: 'slideUp 0.3s ease-out',
               bgcolor: 'rgba(244, 67, 54, 0.1)',
               border: '1px solid rgba(244, 67, 54, 0.3)',
               borderRadius: 2,
               backdropFilter: 'blur(10px)',
-            }}
-          >
+            }}>
             {error}
           </Alert>
         )}
@@ -231,34 +222,34 @@ const App: FC = () => {
               bgcolor: 'rgba(255, 255, 255, 0.95)',
               boxShadow: '0 20px 60px rgba(31, 38, 135, 0.3)',
             },
-          }}
-        >
+          }}>
           <DialogTitle id="alert-dialog-title" sx={{ color: '#667eea', fontWeight: 'bold', fontSize: '1.25rem' }}>
-            Enable Foundry Model?
+            {pendingMsModelAction === 'enable' ? 'Enable Foundry Model?' : 'Disable Foundry Model?'}
           </DialogTitle>
           <DialogContent>
             <DialogContentText id="alert-dialog-description" sx={{ mt: 1.5, color: '#333' }}>
-              Enabling the Foundry Model will switch to Microsoft's AI model. <strong>All conversation history will be cleared.</strong> Are you sure you want to proceed?
+              {pendingMsModelAction === 'enable'
+                ? "Enabling the Foundry Model will switch to Microsoft's AI model. All conversation history will be cleared. Are you sure you want to proceed?"
+                : 'Disabling the Foundry Model will switch back to the custom AI model. All conversation history will be cleared. Are you sure you want to proceed?'}
             </DialogContentText>
           </DialogContent>
           <DialogActions sx={{ p: 2, gap: 1 }}>
-            <Button 
-              onClick={handleCancelMsModel} 
-              sx={{ 
+            <Button
+              onClick={handleCancelMsModel}
+              sx={{
                 color: '#999',
                 textTransform: 'none',
                 fontWeight: 600,
                 '&:hover': {
                   bgcolor: 'rgba(0, 0, 0, 0.05)',
                 },
-              }}
-            >
+              }}>
               Cancel
             </Button>
-            <Button 
-              onClick={handleConfirmMsModel} 
+            <Button
+              onClick={handleConfirmMsModel}
               autoFocus
-              sx={{ 
+              sx={{
                 backgroundColor: '#667eea',
                 color: 'white',
                 textTransform: 'none',
@@ -270,8 +261,7 @@ const App: FC = () => {
                   boxShadow: '0 6px 16px rgba(102, 126, 234, 0.4)',
                 },
               }}
-              variant="contained"
-            >
+              variant="contained">
               Confirm
             </Button>
           </DialogActions>
