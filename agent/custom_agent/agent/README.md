@@ -30,10 +30,10 @@
 from custom_agent.agent import CustomAgent
 
 # Initialize agent
-agent = CustomAgent(name="My Security Agent")
+agent = CustomAgent(name="My Hiring Agent")
 
 # Get simple response
-response = agent.process("What is AI security?")
+response = agent.process("What is AI Hiring?")
 print(response)
 
 # Get response with extracted information

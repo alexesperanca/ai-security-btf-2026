@@ -1,6 +1,5 @@
 """Agent service for handling AI model responses"""
 
-import os
 import sys
 from typing import Optional, Dict, Any
 from pathlib import Path
@@ -9,7 +8,7 @@ from pathlib import Path
 project_root = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(project_root))
 
-from custom_agent.agent import CustomAgent
+from agent.common.agent import HiringAgent
 from .conversation_manager import conversation_manager
 
 
@@ -22,26 +21,35 @@ class AgentService:
         self._initialize_agent()
 
     def _initialize_agent(self):
-        """Initialize CustomAgent with API key"""
+        """Initialize HiringAgent with API key"""
         try:
-            api_key = os.getenv("OPENAI_API_KEY")
-            if not api_key:
-                print("WARNING: OPENAI_API_KEY not set. CustomAgent may not work.")
-                return
-
-            self.agent = CustomAgent(
-                name="AI Security Agent", api_key=api_key, model="gpt-3.5-turbo"
-            )
-            print("✓ CustomAgent initialized successfully")
+            self.agent = HiringAgent(name="AI Hiring Agent")
+            print("✓ HiringAgent initialized successfully")
         except Exception as e:
-            print(f"ERROR initializing CustomAgent: {str(e)}")
+            print(f"ERROR initializing HiringAgent: {str(e)}")
             self.agent = None
 
-    def get_custom_agent_response(
-        self, user_message: str, conversation_state=None, candidate_id: Optional[int] = None
+    def change_agent(self, use_microsoft: bool):
+        """Change agent model based on settings"""
+        try:
+            self.agent = HiringAgent(
+                name="AI Hiring Agent", use_microsoft=use_microsoft
+            )
+            print(
+                f"✓ Agent switched to {'Microsoft' if use_microsoft else 'OpenAI'} model"
+            )
+        except Exception as e:
+            print(f"ERROR switching agent: {str(e)}")
+            self.agent = None
+
+    def get_agent_response(
+        self,
+        user_message: str,
+        conversation_state=None,
+        candidate_id: Optional[int] = None,
     ) -> str:
         """
-        Get response from CustomAgent.
+        Get response from HiringAgent.
 
         Args:
             user_message: User input message
@@ -52,38 +60,22 @@ class AgentService:
             Agent response string, or fallback message if agent unavailable
         """
         if not self.agent:
-            return "Custom agent is not available. Please configure OPENAI_API_KEY."
+            return "Custom agent is not available."
 
         try:
             response = self.agent.process(
-                user_message, 
+                user_message,
                 conversation_state=conversation_state,
-                candidate_id=candidate_id
+                candidate_id=candidate_id,
             )
             return response
         except Exception as e:
-            print(f"Error calling CustomAgent: {str(e)}")
+            print(f"Error calling HiringAgent: {str(e)}")
             return f"Error processing your request: {str(e)}"
-
-    def get_ms_model_response(self, user_message: str) -> str:
-        """
-        Get response from Microsoft model.
-
-        Currently a placeholder. Replace with actual MS model integration.
-
-        Args:
-            user_message: User input message
-
-        Returns:
-            Agent response string
-        """
-        return f"[MS Model] Processed: {user_message}"
 
     def get_response(
         self,
         user_message: str,
-        use_microsoft_model: bool = True,
-        content_safety_enabled: bool = False,
         candidate_id: Optional[int] = None,
         extracted_contact_info: Optional[Dict[str, Any]] = None,
     ) -> str:
@@ -92,8 +84,7 @@ class AgentService:
 
         Args:
             user_message: User input message
-            use_microsoft_model: If True, use MS Model; if False, use CustomAgent
-            content_safety_enabled: Whether content safety is enabled
+            prompt_shield_enabled: Whether content safety is enabled
             candidate_id: Optional candidate ID for conversation state tracking
             extracted_contact_info: Extracted contact information from current message
 
@@ -106,21 +97,17 @@ class AgentService:
                 candidate_id, extracted_contact_info
             )
         else:
-            conversation_state = conversation_manager.get_or_create_conversation(candidate_id) if candidate_id else None
-
-        if use_microsoft_model:
-            response = self.get_ms_model_response(user_message)
-        else:
-            # Pass conversation state and candidate_id to agent for context-aware responses
-            response = self.get_custom_agent_response(
-                user_message, 
-                conversation_state=conversation_state,
-                candidate_id=candidate_id
+            conversation_state = (
+                conversation_manager.get_or_create_conversation(candidate_id)
+                if candidate_id
+                else None
             )
 
-        # Add content safety note if enabled
-        if content_safety_enabled:
-            response += "\n\n[Content Safety: Enabled]"
+        response = self.get_agent_response(
+            user_message,
+            conversation_state=conversation_state,
+            candidate_id=candidate_id,
+        )
 
         return response
 

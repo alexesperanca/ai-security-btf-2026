@@ -1,15 +1,17 @@
 """Extractor service for handling PDF extraction and candidate data parsing"""
 
-import os
 import sys
-from typing import Optional, Dict, Any
+from typing import Dict, Any
 from pathlib import Path
 
 # Add parent directory to path to import custom_agent
 project_root = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(project_root))
 
-from custom_agent.agent.extractor import Extractor
+from agent.custom_agent.agent.extractor import Extractor
+from agent.microsoft_agent.agent.azure_document_intelligence_extractor import (
+    get_azure_extractor,
+)
 
 
 class ExtractorService:
@@ -23,12 +25,7 @@ class ExtractorService:
     def _initialize_extractor(self):
         """Initialize Extractor with API key"""
         try:
-            api_key = os.getenv("OPENAI_API_KEY")
-            if not api_key:
-                print("WARNING: OPENAI_API_KEY not set. Extractor may not work.")
-                return
-
-            self.extractor = Extractor(api_key=api_key)
+            self.extractor = Extractor()
             print("✓ PDF Extractor initialized successfully")
         except Exception as e:
             print(f"ERROR initializing Extractor: {str(e)}")
@@ -66,27 +63,38 @@ class ExtractorService:
 
     def extract_from_microsoft_model(self, file_obj) -> Dict[str, Any]:
         """
-        Extract candidate data using Microsoft model.
-
-        Currently a placeholder. Replace with actual MS model integration.
+        Extract candidate data using Microsoft's Azure Document Intelligence.
 
         Args:
             file_obj: FastAPI UploadFile object
 
         Returns:
-            Dictionary with extraction result
+            Dictionary with extraction result and candidate data
         """
-        return {
-            "success": False,
-            "error": "Microsoft model extraction not yet implemented",
-            "candidate_id": None,
-            "candidate_data": None,
-        }
+        azure_extractor = get_azure_extractor()
+
+        if not azure_extractor:
+            return {
+                "success": False,
+                "error": "Azure Document Intelligence not configured. Please set AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT and AZURE_DOCUMENT_INTELLIGENCE_KEY environment variables.",
+                "candidate_id": None,
+                "candidate_data": None,
+            }
+
+        try:
+            result = azure_extractor.process_pdf_file(file_obj, auto_save=True)
+            return result
+        except Exception as e:
+            print(f"Error in Microsoft model extraction: {str(e)}")
+            return {
+                "success": False,
+                "error": str(e),
+                "candidate_id": None,
+                "candidate_data": None,
+            }
 
     def extract_candidate(
-        self,
-        file_obj,
-        use_microsoft_model: bool = False
+        self, file_obj, use_microsoft_model: bool = False
     ) -> Dict[str, Any]:
         """
         Route extraction request to appropriate extractor based on settings.

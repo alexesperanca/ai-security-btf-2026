@@ -11,16 +11,12 @@ load_dotenv()
 class OpenAIClient:
     """Simple OpenAI API client"""
 
-    def __init__(self, api_key: Optional[str] = None, model: str = "gpt-3.5-turbo"):
+    def __init__(self):
         """
         Initialize OpenAI client.
-
-        Args:
-            api_key: OpenAI API key (defaults to OPENAI_API_KEY env var)
-            model: Model to use (default: gpt-3.5-turbo)
         """
-        self.api_key = api_key or os.getenv("OPENAI_API_KEY")
-        self.model = model
+        self.api_key = os.getenv("OPENAI_API_KEY")
+        self.model = os.getenv("OPENAI_MODEL", "gpt-3.5-turbo")
 
         if not self.api_key:
             raise ValueError("OPENAI_API_KEY environment variable not set")

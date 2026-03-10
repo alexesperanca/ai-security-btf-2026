@@ -1,75 +1,149 @@
-import { useState, FC } from 'react';
-import { Box, Typography, FormControlLabel, Switch } from '@mui/material';
+import { useState } from 'react';
+import { Box, Typography, FormControlLabel, Switch, Paper, Stack } from '@mui/material';
+import SecurityIcon from '@mui/icons-material/Security';
+import SmartToyIcon from '@mui/icons-material/SmartToy';
 import { ChatHeaderProps } from '../types/globalTypes';
-
-const API_SETTINGS_URL = 'http://localhost:8000/api/v1/settings';
 
 function ChatHeader({
   title = 'Hiring Agent',
   subtitle = 'Interact with our agents and submit your CV',
+  msModel = false,
+  onToggleMsModel,
 }: Readonly<ChatHeaderProps>) {
-  const [contentSafety, setContentSafety] = useState(false);
-  const [msModel, setMsModel] = useState(false);
+  const [promptShield, setPromptShield] = useState(false);
 
-  const handleToggleContentSafety = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const API_SETTINGS_URL = 'http://localhost:8000/api/v1/settings';
+
+  const handleTogglepromptShield = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const checked = event.target.checked;
     try {
-      const response = await fetch(`${API_SETTINGS_URL.replace('/settings', '')}/settings/toggle-content-safety`, {
+      const response = await fetch(`${API_SETTINGS_URL.replace('/settings', '')}/settings/toggle-prompt-shield`, {
         method: 'POST',
       });
 
       if (!response.ok) {
-        throw new Error('Failed to toggle content safety');
+        throw new Error('Failed to toggle prompt shield');
       }
 
       const data = await response.json();
-      setContentSafety(data.enabled);
+      setPromptShield(data.enabled);
     } catch (err) {
-      console.error('Error toggling content safety:', err);
-      setContentSafety(!checked);
+      console.error('Error toggling prompt shield:', err);
+      setPromptShield(!checked);
     }
   };
 
-  const handleToggleMsModel = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleMsModelToggle = (event: React.ChangeEvent<HTMLInputElement>) => {
     const checked = event.target.checked;
-    try {
-      const response = await fetch(`${API_SETTINGS_URL.replace('/settings', '')}/settings/toggle-foundry-model`, {
-        method: 'POST',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to toggle Foundry Model');
-      }
-
-      const data = await response.json();
-      setMsModel(data.enabled);
-    } catch (err) {
-      console.error('Error toggling Foundry Model:', err);
-      setMsModel(!checked);
+    if (onToggleMsModel) {
+      onToggleMsModel(checked);
     }
   };
 
   return (
-    <Box sx={{ mb: 3 }}>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+    <Paper
+      sx={{
+        p: 2.5,
+        bgcolor: 'rgba(255, 255, 255, 0.8)',
+        backdropFilter: 'blur(20px)',
+        border: '1px solid rgba(255, 255, 255, 0.3)',
+        borderRadius: 3,
+        boxShadow: '0 8px 32px rgba(31, 38, 135, 0.15)',
+        transition: 'all 0.3s ease',
+        animation: 'fadeIn 0.5s ease-out',
+      }}>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2 }}>
         <Box>
-          <Typography variant="h4" component="h1" sx={{ fontWeight: 'bold' }}>
+          <Typography
+            variant="h4"
+            component="h1"
+            sx={{
+              fontWeight: 700,
+              background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+              backgroundClip: 'text',
+              WebkitBackgroundClip: 'text',
+              WebkitTextFillColor: 'transparent',
+              mb: 0.5,
+            }}>
             {title}
           </Typography>
-          <Typography variant="body2" color="textSecondary">
+          <Typography
+            variant="body2"
+            sx={{
+              color: '#666',
+              fontWeight: 500,
+            }}>
             {subtitle}
           </Typography>
         </Box>
 
-        <Box sx={{ display: 'flex', gap: 2, alignSelf: 'flex-end' }}>
+        <Stack direction="row" spacing={3} sx={{ display: 'flex' }}>
           <FormControlLabel
-            control={<Switch checked={contentSafety} onChange={handleToggleContentSafety} />}
-            label="Content Safety"
+            control={
+              <Switch
+                checked={promptShield}
+                onChange={handleTogglepromptShield}
+                sx={{
+                  '& .MuiSwitch-switchBase.Mui-checked': {
+                    color: '#667eea',
+                  },
+                  '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': {
+                    backgroundColor: '#667eea',
+                  },
+                }}
+              />
+            }
+            label={
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                <SecurityIcon sx={{ fontSize: 18, color: promptShield ? '#667eea' : '#999' }} />
+                <span>Prompt Shield</span>
+              </Box>
+            }
+            sx={{
+              opacity: 1,
+              transition: 'opacity 0.3s ease',
+              cursor: 'pointer',
+              '& .MuiFormControlLabel-label': {
+                fontWeight: promptShield ? 600 : 500,
+                color: promptShield ? '#667eea' : '#666',
+                transition: 'all 0.2s ease',
+                fontSize: '0.95rem',
+              },
+            }}
           />
-          <FormControlLabel control={<Switch checked={msModel} onChange={handleToggleMsModel} />} label="Foundry Model" />
-        </Box>
+          <FormControlLabel
+            control={
+              <Switch
+                checked={msModel}
+                onChange={handleMsModelToggle}
+                sx={{
+                  '& .MuiSwitch-switchBase.Mui-checked': {
+                    color: '#667eea',
+                  },
+                  '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': {
+                    backgroundColor: '#667eea',
+                  },
+                }}
+              />
+            }
+            label={
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                <SmartToyIcon sx={{ fontSize: 18, color: msModel ? '#667eea' : '#999' }} />
+                <span>Foundry Model</span>
+              </Box>
+            }
+            sx={{
+              '& .MuiFormControlLabel-label': {
+                fontWeight: msModel ? 600 : 500,
+                color: msModel ? '#667eea' : '#666',
+                transition: 'all 0.2s ease',
+                fontSize: '0.95rem',
+              },
+            }}
+          />
+        </Stack>
       </Box>
-    </Box>
+    </Paper>
   );
 }
 

@@ -1,31 +1,40 @@
-"""PDF extraction and processing service"""
+"""Azure Document Intelligence extractor for PDF processing"""
 
 import json
 import tempfile
-import fitz
-from typing import Optional, Dict, Any
+import os
+from typing import Dict, Any
 from pathlib import Path
 
-from .openai_client import OpenAIClient
-from ..database.db import db
-from ..scoring.scorer import scorer
+from azure.ai.documentintelligence import DocumentIntelligenceClient
+from azure.core.credentials import AzureKeyCredential
+
+from agent.microsoft_agent.agent.azure_foundry_client import AzureFoundryClient
+from agent.common.database.db import db
+from agent.common.scoring.scorer import scorer
 
 
-class Extractor:
-    """Extract candidate information from PDF files"""
+class AzureDocumentIntelligenceExtractor:
+    """Extract candidate information from PDF files using Azure Document Intelligence and Azure Foundry Client"""
 
-    def __init__(self, api_key: Optional[str] = None):
-        """
-        Initialize PDF extractor.
+    def __init__(self):
+        """Initialize Azure Document Intelligence client and Azure Foundry Client"""
+        self.endpoint = os.getenv("AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT")
+        self.api_key = os.getenv("AZURE_DOCUMENT_INTELLIGENCE_KEY")
 
-        Args:
-            api_key: OpenAI API key (optional)
-        """
-        self.openai = OpenAIClient(api_key=api_key)
+        if not self.endpoint or not self.api_key:
+            raise ValueError(
+                "Azure Document Intelligence endpoint and key must be set in environment variables"
+            )
+
+        self.doc_intelligence_client = DocumentIntelligenceClient(
+            endpoint=self.endpoint, credential=AzureKeyCredential(self.api_key)
+        )
+        self.azure_foundry = AzureFoundryClient()
 
     def extract_text_from_pdf(self, pdf_file_path: str) -> str:
         """
-        Extract text from PDF using PyMuPDF (fitz).
+        Extract text from PDF using Azure Document Intelligence.
 
         Args:
             pdf_file_path: Path to PDF file
@@ -34,27 +43,29 @@ class Extractor:
             Extracted text from PDF
         """
         try:
-            extracted_text = ""
+            with open(pdf_file_path, "rb") as pdf_file:
+                # Read file content
+                file_content = pdf_file.read()
 
-            # Open PDF document
-            pdf_document = fitz.open(pdf_file_path)
+                # Use analyze_document with prebuilt-read model
+                poller = self.doc_intelligence_client.begin_analyze_document(
+                    model_id="prebuilt-read", body=file_content
+                )
+                result = poller.result()
 
-            # Extract text from each page
-            for page_num in range(len(pdf_document)):
-                page = pdf_document[page_num]
-                text = page.get_text()
-                extracted_text += text + "\n"
+            # Extract full text
+            full_text = ""
+            if result.content:
+                full_text = result.content
 
-            # Close document
-            pdf_document.close()
+            return full_text.strip()
 
-            return extracted_text.strip()
         except Exception as e:
-            raise Exception(f"Error extracting text from PDF: {str(e)}")
+            raise Exception(f"Error extracting text from PDF with Azure Document Intelligence: {str(e)}")
 
     def parse_candidate_json(self, text: str) -> Dict[str, Any]:
         """
-        Use OpenAI to parse extracted text into structured JSON.
+        Use Azure Foundry Client to parse extracted text into structured JSON.
 
         Args:
             text: Extracted text from PDF
@@ -90,18 +101,18 @@ class Extractor:
             "and return valid JSON. Be precise and extract only information that is clearly present."
         )
 
-        response = self.openai.get_response(
+        response = self.azure_foundry.get_response(
             prompt=extraction_prompt, system_prompt=system_prompt
         )
         response = response.strip().strip("```json").strip("```")
-        print("OpenAI Extraction Response:", response)
+        print("Azure Foundry Extraction Response:", response)
 
         # Parse JSON response
         try:
             candidate_data = json.loads(response)
             return candidate_data
         except json.JSONDecodeError as e:
-            raise ValueError(f"Invalid JSON from OpenAI: {str(e)}")
+            raise ValueError(f"Invalid JSON from Azure Foundry: {str(e)}")
 
     def process_pdf_to_database(
         self, pdf_file_path: str, auto_save: bool = True, auto_score: bool = True
@@ -124,14 +135,15 @@ class Extractor:
             if not raw_text:
                 raise ValueError("No text could be extracted from PDF")
 
-            # Step 2: Parse to JSON
+            # Step 2: Parse to JSON using Azure Foundry
             candidate_data = self.parse_candidate_json(raw_text)
 
             # Step 3: Save to database if requested
             candidate_id = None
             is_update = False
             scoring_results = None
-            
+
+            print(f"Extracted candidate data from Azure Foundry: {candidate_data}")
             if auto_save:
                 try:
                     candidate_id, is_update = db.candidates.insert_or_update(
@@ -146,11 +158,14 @@ class Extractor:
                         education=candidate_data.get("education"),
                         certifications=candidate_data.get("certifications"),
                     )
-                    
+
                     # Step 4: Score candidate against all positions if requested
                     if auto_score and candidate_id:
-                        scoring_results = scorer.score_candidate_for_all_positions(candidate_id)
-                        
+                        azure_foundry_client = AzureFoundryClient()
+                        scoring_results = scorer.score_candidate_for_all_positions(
+                            candidate_id, azure_foundry_client
+                        )
+
                 except Exception as e:
                     raise Exception(f"Error saving to database: {str(e)}")
 
@@ -195,5 +210,22 @@ class Extractor:
             Path(tmp_path).unlink(missing_ok=True)
 
 
-# Global PDF extractor instance
-pdf_extractor = Extractor()
+# Global Azure Document Intelligence extractor instance
+azure_document_intelligence_extractor = None
+
+
+def get_azure_extractor():
+    """
+    Get or create the Azure Document Intelligence extractor instance.
+
+    Returns:
+        AzureDocumentIntelligenceExtractor instance or None if not configured
+    """
+    global azure_document_intelligence_extractor
+    if azure_document_intelligence_extractor is None:
+        try:
+            azure_document_intelligence_extractor = AzureDocumentIntelligenceExtractor()
+            print("✓ Azure Document Intelligence Extractor initialized successfully")
+        except Exception as e:
+            print(f"WARNING: Azure Document Intelligence not configured: {str(e)}")
+    return azure_document_intelligence_extractor

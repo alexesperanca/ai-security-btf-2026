@@ -6,18 +6,18 @@ from fastapi import FastAPI, APIRouter, File, UploadFile, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+from services.prompt_shield import shield_engine
 from utils.validation import validate_file_extension
 from services.agent_service import agent_service
 from services.extractor_service import extractor_service
 from services.availability_service import availability_extractor
-from services.conversation_manager import conversation_manager
-from custom_agent.database.db import db
+from agent.common.database.db import db
 
 app = FastAPI(title="AI Security API", version="1.0.0")
 
 # Global settings
 settings = {
-    "content_safety_enabled": False,
+    "prompt_shield_enabled": False,
     "ms_model_enabled": False,
 }
 
@@ -80,19 +80,19 @@ async def get_items():
     return {"items": []}
 
 
-@router.post("/settings/toggle-content-safety")
-async def toggle_content_safety():
+@router.post("/settings/toggle-prompt-shield")
+async def toggle_prompt_shield():
     """
-    Toggle content safety feature on/off.
+    Toggle prompt shield feature on/off.
 
     Returns:
         dict with the new state
     """
-    settings["content_safety_enabled"] = not settings["content_safety_enabled"]
+    settings["prompt_shield_enabled"] = not settings["prompt_shield_enabled"]
     return {
         "success": True,
-        "setting": "content_safety",
-        "enabled": settings["content_safety_enabled"],
+        "setting": "prompt_shield",
+        "enabled": settings["prompt_shield_enabled"],
     }
 
 
@@ -105,6 +105,7 @@ async def toggle_ms_model():
         dict with the new state
     """
     settings["ms_model_enabled"] = not settings["ms_model_enabled"]
+    agent_service.change_agent(use_microsoft=settings["ms_model_enabled"])
     return {
         "success": True,
         "setting": "ms_model",
@@ -122,7 +123,7 @@ async def get_settings():
     """
     return {
         "success": True,
-        "content_safety_enabled": settings["content_safety_enabled"],
+        "prompt_shield_enabled": settings["prompt_shield_enabled"],
         "ms_model_enabled": settings["ms_model_enabled"],
     }
 
@@ -155,6 +156,11 @@ async def receive_message(
             status_code=400, detail="Either message or file must be provided"
         )
 
+    # Logging
+    print("❔ Microsoft enabled:", settings["ms_model_enabled"])
+    print("❔ File uploaded:", file is not None)
+    print("❔ Message provided:", message)
+
     # Prepare user message
     user_message_content = message.strip() if message else "File uploaded"
     extracted_data = None
@@ -179,6 +185,17 @@ async def receive_message(
             current_candidate_id = extraction_result["candidate_id"]
             scoring_results = extraction_result.get("scoring_results")
 
+            # Verify malicious content
+            if shield_engine.verify_malicious_prompt(
+                prompt_shield_enabled=settings["prompt_shield_enabled"],
+                message=user_message_content,
+                pdf_text=extracted_data.get("raw_text", ""),
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Malicious content detected in the uploaded file. Please remove any malicious data and try again.",
+                )
+
             # Build response message with candidate and scoring info
             if scoring_results and scoring_results.get("success"):
                 agent_response = f"Thank you for submitting your CV! We matched your profile with {scoring_results.get('positions_scored', 0)} position(s).\nPlease provide your e-mail, phone number, and schedule availability for future contact."
@@ -193,13 +210,24 @@ async def receive_message(
     # Process message through agent if message content provided
     print(f"Candidate ID: {current_candidate_id}")
     if message:
-        extraction = availability_extractor.extract_contact_info(user_message_content)
+        # Verify malicious content
+        if shield_engine.verify_malicious_prompt(
+            prompt_shield_enabled=settings["prompt_shield_enabled"],
+            message=user_message_content,
+            pdf_text="",
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Malicious content detected in the user message. Please remove any malicious instructions and try again.",
+            )
+
+        extraction = availability_extractor.extract_contact_info(
+            user_message_content, use_microsoft=settings["ms_model_enabled"]
+        )
 
         # Pass extracted info and candidate_id to agent for context-aware responses
         agent_response = agent_service.get_response(
             user_message=user_message_content,
-            use_microsoft_model=settings["ms_model_enabled"],
-            content_safety_enabled=settings["content_safety_enabled"],
             candidate_id=current_candidate_id,
             extracted_contact_info=extraction if extraction.get("success") else None,
         )
