@@ -16,6 +16,9 @@ function ChatHeader({
 
   const handleToggleContentSafety = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const checked = event.target.checked;
+    // Only allow toggling if msModel is enabled
+    if (!msModel) return;
+    
     try {
       const response = await fetch(`${API_SETTINGS_URL.replace('/settings', '')}/settings/toggle-content-safety`, {
         method: 'POST',
@@ -35,6 +38,10 @@ function ChatHeader({
 
   const handleMsModelToggle = (event: React.ChangeEvent<HTMLInputElement>) => {
     const checked = event.target.checked;
+    // Reset content safety when disabling foundry model
+    if (!checked) {
+      setContentSafety(false);
+    }
     if (onToggleMsModel) {
       onToggleMsModel(checked);
     }
@@ -90,6 +97,7 @@ function ChatHeader({
               <Switch 
                 checked={contentSafety} 
                 onChange={handleToggleContentSafety}
+                disabled={!msModel}
                 sx={{
                   '& .MuiSwitch-switchBase.Mui-checked': {
                     color: '#667eea',
@@ -97,19 +105,28 @@ function ChatHeader({
                   '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': {
                     backgroundColor: '#667eea',
                   },
+                  '& .MuiSwitch-switchBase.Mui-disabled': {
+                    opacity: 0.5,
+                  },
+                  '& .MuiSwitch-track.Mui-disabled': {
+                    backgroundColor: '#ccc',
+                  },
                 }}
               />
             }
             label={
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <SecurityIcon sx={{ fontSize: 18, color: contentSafety ? '#667eea' : '#999' }} />
+                <SecurityIcon sx={{ fontSize: 18, color: contentSafety ? '#667eea' : msModel ? '#999' : '#ccc' }} />
                 <span>Content Safety</span>
               </Box>
             }
             sx={{
+              opacity: msModel ? 1 : 0.6,
+              transition: 'opacity 0.3s ease',
+              cursor: msModel ? 'pointer' : 'not-allowed',
               '& .MuiFormControlLabel-label': {
                 fontWeight: contentSafety ? 600 : 500,
-                color: contentSafety ? '#667eea' : '#666',
+                color: contentSafety ? '#667eea' : msModel ? '#666' : '#999',
                 transition: 'all 0.2s ease',
                 fontSize: '0.95rem',
               },

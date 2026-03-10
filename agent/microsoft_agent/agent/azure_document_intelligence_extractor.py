@@ -1,5 +1,6 @@
 """Azure Document Intelligence extractor for PDF processing"""
 
+import json
 import tempfile
 import os
 from typing import Dict, Any
@@ -9,16 +10,15 @@ from azure.ai.documentintelligence import DocumentIntelligenceClient
 from azure.core.credentials import AzureKeyCredential
 
 from agent.microsoft_agent.agent.azure_foundry_client import AzureFoundryClient
-
 from agent.common.database.db import db
 from agent.common.scoring.scorer import scorer
 
 
 class AzureDocumentIntelligenceExtractor:
-    """Extract candidate information from PDF files using Azure Document Intelligence"""
+    """Extract candidate information from PDF files using Azure Document Intelligence and Azure Foundry Client"""
 
     def __init__(self):
-        """Initialize Azure Document Intelligence client"""
+        """Initialize Azure Document Intelligence client and Azure Foundry Client"""
         self.endpoint = os.getenv("AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT")
         self.api_key = os.getenv("AZURE_DOCUMENT_INTELLIGENCE_KEY")
 
@@ -27,27 +27,28 @@ class AzureDocumentIntelligenceExtractor:
                 "Azure Document Intelligence endpoint and key must be set in environment variables"
             )
 
-        self.client = DocumentIntelligenceClient(
+        self.doc_intelligence_client = DocumentIntelligenceClient(
             endpoint=self.endpoint, credential=AzureKeyCredential(self.api_key)
         )
+        self.azure_foundry = AzureFoundryClient()
 
-    def extract_text_and_structure(self, pdf_file_path: str) -> Dict[str, Any]:
+    def extract_text_from_pdf(self, pdf_file_path: str) -> str:
         """
-        Extract text and structured data from PDF using Azure Document Intelligence.
+        Extract text from PDF using Azure Document Intelligence.
 
         Args:
             pdf_file_path: Path to PDF file
 
         Returns:
-            Dictionary with extracted text and raw Azure response
+            Extracted text from PDF
         """
         try:
             with open(pdf_file_path, "rb") as pdf_file:
                 # Read file content
                 file_content = pdf_file.read()
 
-                # Use analyze_document with prebuilt model
-                poller = self.client.begin_analyze_document(
+                # Use analyze_document with prebuilt-read model
+                poller = self.doc_intelligence_client.begin_analyze_document(
                     model_id="prebuilt-read", body=file_content
                 )
                 result = poller.result()
@@ -57,102 +58,67 @@ class AzureDocumentIntelligenceExtractor:
             if result.content:
                 full_text = result.content
 
-            return {"raw_text": full_text, "azure_result": result}
+            return full_text.strip()
 
         except Exception as e:
-            raise Exception(f"Error extracting from PDF with Azure: {str(e)}")
+            raise Exception(f"Error extracting text from PDF with Azure Document Intelligence: {str(e)}")
 
-    def parse_azure_response(self, azure_result: Any, raw_text: str) -> Dict[str, Any]:
+    def parse_candidate_json(self, text: str) -> Dict[str, Any]:
         """
-        Parse Azure Document Intelligence response into candidate data structure.
+        Use Azure Foundry Client to parse extracted text into structured JSON.
 
         Args:
-            azure_result: Azure API response object
-            raw_text: Full extracted text from document
+            text: Extracted text from PDF
 
         Returns:
             Dictionary with candidate information
         """
-        candidate_data = {
-            "full_name": "",
-            "email": "",
-            "phone": "",
-            "location": "",
-            "summary": "",
-            "skills": "",
-            "experiences": "",
-            "education": "",
-            "certifications": "",
-        }
+        extraction_prompt = f"""
+        Extract candidate information from the following text and return as JSON.
+        Fill in all available fields. Leave empty strings if not found.
+        
+        Required JSON structure:
+        {{
+            "full_name": "string",
+            "email": "string",
+            "phone": "string",
+            "location": "string",
+            "summary": "string",
+            "skills": "comma-separated list",
+            "experiences": "string",
+            "education": "string",
+            "certifications": "comma-separated list"
+        }}
+        
+        Text to parse:
+        {text}
+        
+        Return ONLY valid JSON, nothing else.
+        """
 
+        system_prompt = (
+            "You are a data extraction expert. Extract candidate information from text "
+            "and return valid JSON. Be precise and extract only information that is clearly present."
+        )
+
+        response = self.azure_foundry.get_response(
+            prompt=extraction_prompt, system_prompt=system_prompt
+        )
+        response = response.strip().strip("```json").strip("```")
+        print("Azure Foundry Extraction Response:", response)
+
+        # Parse JSON response
         try:
-            # Extract key-value pairs from Azure response
-            if (
-                hasattr(azure_result, "key_value_pairs")
-                and azure_result.key_value_pairs
-            ):
-                kv_map = {}
-                for pair in azure_result.key_value_pairs:
-                    if pair.key and pair.value:
-                        key = pair.key.content.lower()
-                        value = pair.value.content
-                        kv_map[key] = value
-
-                # Map Azure extracted fields to candidate schema
-                for azure_key, candidate_key in {
-                    "name": "full_name",
-                    "full name": "full_name",
-                    "email": "email",
-                    "phone": "phone",
-                    "location": "location",
-                    "summary": "summary",
-                    "objective": "summary",
-                    "skills": "skills",
-                    "experience": "experiences",
-                    "education": "education",
-                    "certifications": "certifications",
-                }.items():
-                    if azure_key in kv_map and not candidate_data[candidate_key]:
-                        candidate_data[candidate_key] = kv_map[azure_key]
-
-            # Fill in any missing fields by parsing raw text
-            if not candidate_data["full_name"] and raw_text:
-                lines = raw_text.split("\n")
-                if lines:
-                    candidate_data["full_name"] = lines[0][:100]
-
-            # Extract email if not found in key-value pairs
-            if not candidate_data["email"] and raw_text:
-                import re
-
-                email_match = re.search(
-                    r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}", raw_text
-                )
-                if email_match:
-                    candidate_data["email"] = email_match.group()
-
-            # Extract phone if not found in key-value pairs
-            if not candidate_data["phone"] and raw_text:
-                import re
-
-                phone_match = re.search(
-                    r"(?:\+?1[-.\s]?)?\(?(\d{3})\)?[-.\s]?(\d{3})[-.\s]?(\d{4})",
-                    raw_text,
-                )
-                if phone_match:
-                    candidate_data["phone"] = phone_match.group()
-
+            candidate_data = json.loads(response)
             return candidate_data
-
-        except Exception as e:
-            print(f"Warning: Error parsing Azure response: {str(e)}")
-            return candidate_data
+        except json.JSONDecodeError as e:
+            raise ValueError(f"Invalid JSON from Azure Foundry: {str(e)}")
 
     def process_pdf_to_database(
         self, pdf_file_path: str, auto_save: bool = True, auto_score: bool = True
     ) -> Dict[str, Any]:
         """
-        Complete pipeline: Extract with Azure → Parse → Store in database → Score against positions.
+        Complete pipeline: Extract text → Parse JSON → Store in database → Score against positions.
 
         Args:
             pdf_file_path: Path to PDF file
@@ -163,23 +129,21 @@ class AzureDocumentIntelligenceExtractor:
             Dictionary with extraction result, candidate ID, and scoring results if applicable
         """
         try:
-            # Step 1: Extract from Azure
-            extraction_result = self.extract_text_and_structure(pdf_file_path)
-            raw_text = extraction_result["raw_text"]
-            azure_result = extraction_result["azure_result"]
+            # Step 1: Extract text from PDF
+            raw_text = self.extract_text_from_pdf(pdf_file_path)
 
             if not raw_text:
                 raise ValueError("No text could be extracted from PDF")
 
-            # Step 2: Parse Azure response
-            candidate_data = self.parse_azure_response(azure_result, raw_text)
+            # Step 2: Parse to JSON using Azure Foundry
+            candidate_data = self.parse_candidate_json(raw_text)
 
             # Step 3: Save to database if requested
             candidate_id = None
             is_update = False
             scoring_results = None
 
-            print(f"Extracted candidate data from Azure: {candidate_data}")
+            print(f"Extracted candidate data from Azure Foundry: {candidate_data}")
             if auto_save:
                 try:
                     candidate_id, is_update = db.candidates.insert_or_update(
