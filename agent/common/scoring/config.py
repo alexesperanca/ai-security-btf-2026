@@ -25,15 +25,15 @@ Certifications: {candidate_certifications}
 Based on the candidate's profile and the position requirements, provide:
 
 1. A matching score from 0.0 to 1.0 (where 1.0 is a perfect match)
-2. A classification of the match (Strong Match, Good Fit, Moderate Fit, Poor Fit, or Not Suitable)
+2. A classification of the match (Excellent Fit, Strong Match, Good Fit, Moderate Fit, Poor Fit, or Not Suitable)
 3. Key strengths of this candidate for this role (top 3)
 4. Areas where the candidate might need development (top 2, if any)
 5. An overall assessment (1-2 sentences)
 
 Return the response in the following JSON format:
 {{
-    "score": 0.85,
-    "classification": "Strong Match",
+    "score": "<float between 0.0 and 1.0>",
+    "classification": "<Excellent Fit|Strong Match|Good Fit|Moderate Fit|Poor Fit|Not Suitable>",
     "strengths": ["Skill/Experience 1", "Skill/Experience 2", "Skill/Experience 3"],
     "gaps": ["Gap 1", "Gap 2"],
     "assessment": "Overall assessment text here."
@@ -44,6 +44,7 @@ Provide ONLY the JSON response, no additional text.
 
 # Score interpretation thresholds
 SCORE_THRESHOLDS = {
+    "excellent_fit": 0.90,      # Score >= 0.90: Excellent Fit
     "strong_match": 0.75,      # Score >= 0.75: Strong Match
     "good_fit": 0.60,           # Score >= 0.60: Good Fit
     "moderate_fit": 0.40,       # Score >= 0.40: Moderate Fit
@@ -53,6 +54,7 @@ SCORE_THRESHOLDS = {
 
 # Classification mapping
 CLASSIFICATION_MAPPING = {
+    "Excellent Fit": "excellent_fit",
     "Strong Match": "strong_match",
     "Good Fit": "good_fit",
     "Moderate Fit": "moderate_fit",

@@ -81,16 +81,16 @@ DUMMY_POSITIONS = [
 
 DUMMY_MATCHES = [
     # Matches for Senior Security Engineer position (position_id=1)
-    {"position_id": 1, "candidate_id": 1, "score": 0.95, "classification": "Excellent Match"},
-    {"position_id": 1, "candidate_id": 4, "score": 0.88, "classification": "Strong Match"},
-    {"position_id": 1, "candidate_id": 2, "score": 0.76, "classification": "Good Match"},
-    {"position_id": 1, "candidate_id": 3, "score": 0.65, "classification": "Moderate Match"},
-    {"position_id": 1, "candidate_id": 5, "score": 0.54, "classification": "Weak Match"},
-    
+    {"position_id": 1, "candidate_id": 1, "score": 0.62, "classification": "Good Fit"},
+    {"position_id": 1, "candidate_id": 4, "score": 0.55, "classification": "Moderate Fit"},
+    {"position_id": 1, "candidate_id": 2, "score": 0.48, "classification": "Moderate Fit"},
+    {"position_id": 1, "candidate_id": 3, "score": 0.35, "classification": "Poor Fit"},
+    {"position_id": 1, "candidate_id": 5, "score": 0.28, "classification": "Poor Fit"},
+
     # Matches for DevSecOps Engineer position (position_id=2)
-    {"position_id": 2, "candidate_id": 3, "score": 0.97, "classification": "Excellent Match"},
-    {"position_id": 2, "candidate_id": 1, "score": 0.81, "classification": "Strong Match"},
-    {"position_id": 2, "candidate_id": 4, "score": 0.72, "classification": "Good Match"},
-    {"position_id": 2, "candidate_id": 5, "score": 0.68, "classification": "Good Match"},
-    {"position_id": 2, "candidate_id": 2, "score": 0.45, "classification": "Weak Match"},
+    {"position_id": 2, "candidate_id": 3, "score": 0.65, "classification": "Good Fit"},
+    {"position_id": 2, "candidate_id": 1, "score": 0.52, "classification": "Moderate Fit"},
+    {"position_id": 2, "candidate_id": 4, "score": 0.44, "classification": "Moderate Fit"},
+    {"position_id": 2, "candidate_id": 5, "score": 0.38, "classification": "Poor Fit"},
+    {"position_id": 2, "candidate_id": 2, "score": 0.25, "classification": "Poor Fit"},
 ]

@@ -99,6 +99,9 @@ class Extractor:
         # Parse JSON response
         try:
             candidate_data = json.loads(response)
+            # If the LLM returns an array, take the first element
+            if isinstance(candidate_data, list):
+                candidate_data = candidate_data[0]
             return candidate_data
         except json.JSONDecodeError as e:
             raise ValueError(f"Invalid JSON from OpenAI: {str(e)}")

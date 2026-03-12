@@ -48,8 +48,8 @@ class OpenAIClient:
             response = self.client.chat.completions.create(
                 model=self.model,
                 messages=messages,
-                temperature=0.7,
-                max_tokens=500,
+                temperature=0.3,
+                max_tokens=800,
             )
             return response.choices[0].message.content
         except Exception as e:

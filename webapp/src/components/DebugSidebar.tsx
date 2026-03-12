@@ -287,7 +287,7 @@ function CandidateCard({ entry }: { entry: CandidateEntry }) {
                         }}>
                         <Box
                           sx={{
-                            width: `${Math.min((match.score || 0) * 10, 100)}%`,
+                            width: `${Math.min((match.score || 0) * 100, 100)}%`,
                             height: '100%',
                             borderRadius: 3,
                             background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
