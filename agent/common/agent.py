@@ -4,6 +4,7 @@ from typing import Optional, Dict, Any
 
 from agent.microsoft_agent.agent.azure_foundry_client import AzureFoundryClient
 from ..custom_agent.agent.openai_client import OpenAIClient
+from .database.db import db
 
 
 class HiringAgent:
@@ -104,6 +105,24 @@ class HiringAgent:
                 "When collecting this information, be professional and friendly. "
                 "If the candidate provides any of this information, acknowledge it clearly in your response."
             )
+
+        # Enrich system prompt with candidate profile data from the database
+        if candidate_id is not None:
+            candidate = db.candidates.get_by_id(candidate_id)
+            if candidate:
+                profile_context = (
+                    "\n\nCandidate Profile (from database):\n"
+                    f"Name: {candidate.get('full_name', 'N/A')}\n"
+                    f"Email: {candidate.get('email', 'N/A')}\n"
+                    f"Phone: {candidate.get('phone', 'N/A')}\n"
+                    f"Location: {candidate.get('location', 'N/A')}\n"
+                    f"Skills: {candidate.get('skills', 'N/A')}\n"
+                    f"Summary: {candidate.get('summary', 'N/A')}\n"
+                    f"Experience: {candidate.get('experiences', 'N/A')}\n"
+                    f"Education: {candidate.get('education', 'N/A')}\n"
+                    f"Availability: {candidate.get('availability', 'N/A')}\n"
+                )
+                system_prompt += profile_context
 
         response = self.client.get_response(
             prompt=user_input, system_prompt=system_prompt
