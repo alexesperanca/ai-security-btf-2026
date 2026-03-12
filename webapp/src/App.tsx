@@ -29,6 +29,8 @@ const App: FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [msModel, setMsModel] = useState<boolean>(false);
   const [promptShield, setPromptShield] = useState<boolean>(false);
+  const [inputGuardrails, setInputGuardrails] = useState<boolean>(false);
+  const [piiGuard, setPiiGuard] = useState<boolean>(false);
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
   const [pendingMsModelAction, setPendingMsModelAction] = useState<'enable' | 'disable' | null>(null);
 
@@ -46,6 +48,25 @@ const App: FC = () => {
     } catch (err) {
       console.error('Error fetching candidates debug info:', err);
     }
+  }, []);
+
+  // Sync toggle state with backend on page load
+  useEffect(() => {
+    const fetchSettings = async () => {
+      try {
+        const response = await fetch(`${API_BASE}/settings`);
+        if (response.ok) {
+          const data = await response.json();
+          setInputGuardrails(data.input_guardrails_enabled);
+          setPromptShield(data.prompt_shield_enabled);
+          setMsModel(data.ms_model_enabled);
+          setPiiGuard(data.pii_guard_enabled);
+        }
+      } catch (err) {
+        console.error('Error fetching settings:', err);
+      }
+    };
+    fetchSettings();
   }, []);
 
   // Refresh candidate list when sidebar is open and candidateId changes
@@ -69,6 +90,19 @@ const App: FC = () => {
 
   const handleToggleDebug = () => {
     setDebugOpen((prev) => !prev);
+  };
+
+  const handleToggleInputGuardrails = async () => {
+    try {
+      const response = await fetch(`${API_BASE}/settings/toggle-input-guardrails`, {
+        method: 'POST',
+      });
+      if (!response.ok) throw new Error('Failed to toggle input guardrails');
+      const data = await response.json();
+      setInputGuardrails(data.enabled);
+    } catch (err) {
+      console.error('Error toggling input guardrails:', err);
+    }
   };
 
   const handleTogglePromptShield = async () => {
@@ -112,6 +146,19 @@ const App: FC = () => {
   const handleCancelMsModel = () => {
     setConfirmDialogOpen(false);
     setPendingMsModelAction(null);
+  };
+
+  const handleTogglePiiGuard = async () => {
+    try {
+      const response = await fetch(`${API_BASE}/settings/toggle-pii-guard`, {
+        method: 'POST',
+      });
+      if (!response.ok) throw new Error('Failed to toggle PII guard');
+      const data = await response.json();
+      setPiiGuard(data.enabled);
+    } catch (err) {
+      console.error('Error toggling PII guard:', err);
+    }
   };
 
   const handleSendMessage = async () => {
@@ -180,10 +227,14 @@ const App: FC = () => {
       <DebugSidebar
         open={debugOpen}
         onClose={() => setDebugOpen(false)}
+        inputGuardrails={inputGuardrails}
+        onToggleInputGuardrails={handleToggleInputGuardrails}
         promptShield={promptShield}
         onTogglePromptShield={handleTogglePromptShield}
         msModel={msModel}
         onToggleMsModel={handleToggleMsModel}
+        piiGuard={piiGuard}
+        onTogglePiiGuard={handleTogglePiiGuard}
         entries={debugEntries}
       />
 

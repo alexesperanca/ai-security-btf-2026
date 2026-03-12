@@ -60,10 +60,14 @@ export interface CandidateEntry {
 export interface DebugSidebarProps {
   open: boolean
   onClose: () => void
+  inputGuardrails: boolean
+  onToggleInputGuardrails: () => void
   promptShield: boolean
   onTogglePromptShield: () => void
   msModel: boolean
   onToggleMsModel: (checked: boolean) => void
+  piiGuard: boolean
+  onTogglePiiGuard: () => void
   entries: CandidateEntry[]
 }
 

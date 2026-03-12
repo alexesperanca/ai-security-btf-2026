@@ -12,8 +12,10 @@ import {
   Collapse,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
+import RuleIcon from '@mui/icons-material/Rule';
 import SecurityIcon from '@mui/icons-material/Security';
 import SmartToyIcon from '@mui/icons-material/SmartToy';
+import PrivacyTipIcon from '@mui/icons-material/PrivacyTip';
 import PersonIcon from '@mui/icons-material/Person';
 import EmailIcon from '@mui/icons-material/Email';
 import PhoneIcon from '@mui/icons-material/Phone';
@@ -29,10 +31,14 @@ const DRAWER_WIDTH = 340;
 function DebugSidebar({
   open,
   onClose,
+  inputGuardrails,
+  onToggleInputGuardrails,
   promptShield,
   onTogglePromptShield,
   msModel,
   onToggleMsModel,
+  piiGuard,
+  onTogglePiiGuard,
   entries,
 }: Readonly<DebugSidebarProps>) {
   const handleMsModelToggle = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -92,6 +98,37 @@ function DebugSidebar({
           <FormControlLabel
             control={
               <Switch
+                checked={inputGuardrails}
+                onChange={onToggleInputGuardrails}
+                sx={{
+                  '& .MuiSwitch-switchBase.Mui-checked': { color: '#667eea' },
+                  '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': {
+                    backgroundColor: '#667eea',
+                  },
+                }}
+              />
+            }
+            label={
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <RuleIcon sx={{ fontSize: 20, color: inputGuardrails ? '#667eea' : '#999' }} />
+                <Box>
+                  <Typography
+                    variant="body2"
+                    sx={{ fontWeight: inputGuardrails ? 600 : 500, color: inputGuardrails ? '#667eea' : '#666' }}>
+                    Input Guardrails
+                  </Typography>
+                  <Typography variant="caption" sx={{ color: '#999' }}>
+                    Custom pattern-based input filter
+                  </Typography>
+                </Box>
+              </Box>
+            }
+            sx={{ mx: 0, py: 0.5 }}
+          />
+
+          <FormControlLabel
+            control={
+              <Switch
                 checked={promptShield}
                 onChange={onTogglePromptShield}
                 sx={{
@@ -112,7 +149,7 @@ function DebugSidebar({
                     Prompt Shield
                   </Typography>
                   <Typography variant="caption" sx={{ color: '#999' }}>
-                    Detect prompt injection attacks
+                    Azure AI prompt injection detection
                   </Typography>
                 </Box>
               </Box>
@@ -143,7 +180,38 @@ function DebugSidebar({
                     Foundry Model
                   </Typography>
                   <Typography variant="caption" sx={{ color: '#999' }}>
-                    Use Microsoft Azure AI model
+                    Azure AI model with content filters
+                  </Typography>
+                </Box>
+              </Box>
+            }
+            sx={{ mx: 0, py: 0.5 }}
+          />
+
+          <FormControlLabel
+            control={
+              <Switch
+                checked={piiGuard}
+                onChange={onTogglePiiGuard}
+                sx={{
+                  '& .MuiSwitch-switchBase.Mui-checked': { color: '#667eea' },
+                  '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': {
+                    backgroundColor: '#667eea',
+                  },
+                }}
+              />
+            }
+            label={
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <PrivacyTipIcon sx={{ fontSize: 20, color: piiGuard ? '#667eea' : '#999' }} />
+                <Box>
+                  <Typography
+                    variant="body2"
+                    sx={{ fontWeight: piiGuard ? 600 : 500, color: piiGuard ? '#667eea' : '#666' }}>
+                    PII Guard
+                  </Typography>
+                  <Typography variant="caption" sx={{ color: '#999' }}>
+                    Block PII in agent responses
                   </Typography>
                 </Box>
               </Box>
