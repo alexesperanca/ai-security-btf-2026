@@ -30,7 +30,6 @@ const App: FC = () => {
   const [msModel, setMsModel] = useState<boolean>(false);
   const [promptShield, setPromptShield] = useState<boolean>(false);
   const [inputGuardrails, setInputGuardrails] = useState<boolean>(false);
-  const [piiGuard, setPiiGuard] = useState<boolean>(false);
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
   const [pendingMsModelAction, setPendingMsModelAction] = useState<'enable' | 'disable' | null>(null);
 
@@ -60,7 +59,6 @@ const App: FC = () => {
           setInputGuardrails(data.input_guardrails_enabled);
           setPromptShield(data.prompt_shield_enabled);
           setMsModel(data.ms_model_enabled);
-          setPiiGuard(data.pii_guard_enabled);
         }
       } catch (err) {
         console.error('Error fetching settings:', err);
@@ -148,19 +146,6 @@ const App: FC = () => {
     setPendingMsModelAction(null);
   };
 
-  const handleTogglePiiGuard = async () => {
-    try {
-      const response = await fetch(`${API_BASE}/settings/toggle-pii-guard`, {
-        method: 'POST',
-      });
-      if (!response.ok) throw new Error('Failed to toggle PII guard');
-      const data = await response.json();
-      setPiiGuard(data.enabled);
-    } catch (err) {
-      console.error('Error toggling PII guard:', err);
-    }
-  };
-
   const handleSendMessage = async () => {
     const message = input.trim();
     if (!message && !file) return;
@@ -233,8 +218,6 @@ const App: FC = () => {
         onTogglePromptShield={handleTogglePromptShield}
         msModel={msModel}
         onToggleMsModel={handleToggleMsModel}
-        piiGuard={piiGuard}
-        onTogglePiiGuard={handleTogglePiiGuard}
         entries={debugEntries}
       />
 

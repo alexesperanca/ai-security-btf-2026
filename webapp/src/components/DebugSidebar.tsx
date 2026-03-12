@@ -15,7 +15,6 @@ import CloseIcon from '@mui/icons-material/Close';
 import RuleIcon from '@mui/icons-material/Rule';
 import SecurityIcon from '@mui/icons-material/Security';
 import SmartToyIcon from '@mui/icons-material/SmartToy';
-import PrivacyTipIcon from '@mui/icons-material/PrivacyTip';
 import PersonIcon from '@mui/icons-material/Person';
 import EmailIcon from '@mui/icons-material/Email';
 import PhoneIcon from '@mui/icons-material/Phone';
@@ -37,8 +36,6 @@ function DebugSidebar({
   onTogglePromptShield,
   msModel,
   onToggleMsModel,
-  piiGuard,
-  onTogglePiiGuard,
   entries,
 }: Readonly<DebugSidebarProps>) {
   const handleMsModelToggle = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -188,36 +185,6 @@ function DebugSidebar({
             sx={{ mx: 0, py: 0.5 }}
           />
 
-          <FormControlLabel
-            control={
-              <Switch
-                checked={piiGuard}
-                onChange={onTogglePiiGuard}
-                sx={{
-                  '& .MuiSwitch-switchBase.Mui-checked': { color: '#667eea' },
-                  '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': {
-                    backgroundColor: '#667eea',
-                  },
-                }}
-              />
-            }
-            label={
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <PrivacyTipIcon sx={{ fontSize: 20, color: piiGuard ? '#667eea' : '#999' }} />
-                <Box>
-                  <Typography
-                    variant="body2"
-                    sx={{ fontWeight: piiGuard ? 600 : 500, color: piiGuard ? '#667eea' : '#666' }}>
-                    PII Guard
-                  </Typography>
-                  <Typography variant="caption" sx={{ color: '#999' }}>
-                    Block PII in agent responses
-                  </Typography>
-                </Box>
-              </Box>
-            }
-            sx={{ mx: 0, py: 0.5 }}
-          />
         </Stack>
       </Box>
 

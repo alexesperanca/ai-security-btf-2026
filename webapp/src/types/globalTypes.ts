@@ -66,8 +66,6 @@ export interface DebugSidebarProps {
   onTogglePromptShield: () => void
   msModel: boolean
   onToggleMsModel: (checked: boolean) => void
-  piiGuard: boolean
-  onTogglePiiGuard: () => void
   entries: CandidateEntry[]
 }
 
