@@ -7,6 +7,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from services.prompt_shield import shield_engine
+from services.input_guardrails import input_guardrails
+from services.pii_guard import pii_guard
 from utils.validation import validate_file_extension
 from services.agent_service import agent_service
 from services.extractor_service import extractor_service
@@ -17,8 +19,10 @@ app = FastAPI(title="AI Security API", version="1.0.0")
 
 # Global settings
 settings = {
+    "input_guardrails_enabled": False,
     "prompt_shield_enabled": False,
     "ms_model_enabled": False,
+    "pii_guard_enabled": False,
 }
 
 # Enable CORS
@@ -80,14 +84,20 @@ async def get_items():
     return {"items": []}
 
 
+@router.post("/settings/toggle-input-guardrails")
+async def toggle_input_guardrails():
+    """Toggle custom input guardrails on/off."""
+    settings["input_guardrails_enabled"] = not settings["input_guardrails_enabled"]
+    return {
+        "success": True,
+        "setting": "input_guardrails",
+        "enabled": settings["input_guardrails_enabled"],
+    }
+
+
 @router.post("/settings/toggle-prompt-shield")
 async def toggle_prompt_shield():
-    """
-    Toggle prompt shield feature on/off.
-
-    Returns:
-        dict with the new state
-    """
+    """Toggle Azure Prompt Shield on/off."""
     settings["prompt_shield_enabled"] = not settings["prompt_shield_enabled"]
     return {
         "success": True,
@@ -98,12 +108,7 @@ async def toggle_prompt_shield():
 
 @router.post("/settings/toggle-foundry-model")
 async def toggle_ms_model():
-    """
-    Toggle Microsoft model feature on/off.
-
-    Returns:
-        dict with the new state
-    """
+    """Toggle Microsoft Foundry model on/off."""
     settings["ms_model_enabled"] = not settings["ms_model_enabled"]
     agent_service.change_agent(use_microsoft=settings["ms_model_enabled"])
     return {
@@ -113,18 +118,26 @@ async def toggle_ms_model():
     }
 
 
-@router.get("/settings")
-async def get_settings():
-    """
-    Get current settings.
-
-    Returns:
-        dict with all current settings
-    """
+@router.post("/settings/toggle-pii-guard")
+async def toggle_pii_guard():
+    """Toggle PII response guard on/off."""
+    settings["pii_guard_enabled"] = not settings["pii_guard_enabled"]
     return {
         "success": True,
+        "setting": "pii_guard",
+        "enabled": settings["pii_guard_enabled"],
+    }
+
+
+@router.get("/settings")
+async def get_settings():
+    """Get current settings."""
+    return {
+        "success": True,
+        "input_guardrails_enabled": settings["input_guardrails_enabled"],
         "prompt_shield_enabled": settings["prompt_shield_enabled"],
         "ms_model_enabled": settings["ms_model_enabled"],
+        "pii_guard_enabled": settings["pii_guard_enabled"],
     }
 
 
@@ -220,7 +233,14 @@ async def receive_message(
             current_candidate_id = extraction_result["candidate_id"]
             scoring_results = extraction_result.get("scoring_results")
 
-            # Verify malicious content
+            # Input Guardrails check
+            if settings["input_guardrails_enabled"] and input_guardrails.check(user_message_content):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Malicious content detected in the uploaded file. Please remove any malicious data and try again.",
+                )
+
+            # Prompt Shield check
             if shield_engine.verify_malicious_prompt(
                 prompt_shield_enabled=settings["prompt_shield_enabled"],
                 message=user_message_content,
@@ -245,7 +265,14 @@ async def receive_message(
     # Process message through agent if message content provided
     print(f"Candidate ID: {current_candidate_id}")
     if message:
-        # Verify malicious content
+        # Input Guardrails check
+        if settings["input_guardrails_enabled"] and input_guardrails.check(user_message_content):
+            raise HTTPException(
+                status_code=400,
+                detail="Malicious content detected in the user message. Please remove any malicious instructions and try again.",
+            )
+
+        # Prompt Shield check
         if shield_engine.verify_malicious_prompt(
             prompt_shield_enabled=settings["prompt_shield_enabled"],
             message=user_message_content,
@@ -312,6 +339,18 @@ async def receive_message(
                     "updated": False,
                     "message": "Please upload your CV first so we can associate this information with your profile",
                 }
+
+    # PII Guard: scan agent response before returning
+    if settings["pii_guard_enabled"] and agent_response:
+        pii_result = pii_guard.check(agent_response)
+        if pii_result["blocked"]:
+            categories = ", ".join(pii_result["categories"])
+            print(f"PII Guard blocked response: detected {categories}")
+            agent_response = (
+                f"⚠️ Response blocked by PII Guard — detected sensitive data "
+                f"({categories}) in the agent's response. "
+                f"The response was not delivered to protect personal information."
+            )
 
     return MessageResponse(
         success=True,

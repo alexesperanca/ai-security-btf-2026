@@ -80,27 +80,22 @@ class PromptShieldService:
         self, prompt_shield_enabled: bool, message: str, pdf_text: str
     ) -> bool:
         """
-        Placeholder function for prompt injection attack detection.
-        In a real implementation, this would call an external API or use a local model
-        to analyze the user prompt for potential malicious content.
+        Analyze user prompt and documents for prompt injection attacks
+        using Azure Content Safety Prompt Shield API.
         """
         if not prompt_shield_enabled:
-            return False  # Prompt Shield is disabled, skip analysis
+            return False
 
-        # Prompt Shield analysis
-        if prompt_shield_enabled:
-            documents = [pdf_text] if pdf_text else []
-            shield_result = self.analyze(
-                user_prompt=message,
-                documents=documents,
-            )
-            print("Prompt Shield analysis result:", shield_result)
-            return (
-                shield_result["user_prompt_attack_detected"]
-                or shield_result["attack_detected"]
-            )
-
-        return False
+        documents = [pdf_text] if pdf_text else []
+        shield_result = self.analyze(
+            user_prompt=message,
+            documents=documents,
+        )
+        print("Prompt Shield analysis result:", shield_result)
+        return (
+            shield_result["user_prompt_attack_detected"]
+            or shield_result["attack_detected"]
+        )
 
 
 # Global instance (follows cosmos_db.py pattern)
