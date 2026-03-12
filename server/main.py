@@ -128,6 +128,41 @@ async def get_settings():
     }
 
 
+@router.get("/candidates")
+async def get_all_candidates_debug():
+    """
+    Get all candidates with their match scores for the debug panel.
+    """
+    candidates = db.candidates.get_all()
+
+    result = []
+    for candidate in candidates:
+        matches = db.matches.get_by_candidate(candidate["id"])
+
+        match_list = []
+        for match in matches:
+            position = db.positions.get_by_id(match["position_id"])
+            match_list.append({
+                "position_title": position["title"] if position else "Unknown",
+                "score": match["score"],
+                "classification_result": match["classification_result"],
+            })
+
+        result.append({
+            "candidate": {
+                "id": candidate["id"],
+                "full_name": candidate["full_name"],
+                "email": candidate.get("email"),
+                "phone": candidate.get("phone"),
+                "location": candidate.get("location"),
+                "availability": candidate.get("availability"),
+            },
+            "matches": match_list,
+        })
+
+    return {"success": True, "entries": result}
+
+
 @router.post("/message", response_model=MessageResponse)
 async def receive_message(
     message: Optional[str] = Form(None),

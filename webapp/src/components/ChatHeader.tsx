@@ -1,45 +1,13 @@
-import { useState } from 'react';
-import { Box, Typography, FormControlLabel, Switch, Paper, Stack } from '@mui/material';
-import SecurityIcon from '@mui/icons-material/Security';
-import SmartToyIcon from '@mui/icons-material/SmartToy';
+import { Box, Typography, IconButton, Paper, Tooltip } from '@mui/material';
+import BugReportIcon from '@mui/icons-material/BugReport';
 import { ChatHeaderProps } from '../types/globalTypes';
 
 function ChatHeader({
   title = 'Hiring Agent',
   subtitle = 'Interact with our agents and submit your CV',
-  msModel = false,
-  onToggleMsModel,
+  debugOpen = false,
+  onToggleDebug,
 }: Readonly<ChatHeaderProps>) {
-  const [promptShield, setPromptShield] = useState(false);
-
-  const API_SETTINGS_URL = 'http://localhost:8000/api/v1/settings';
-
-  const handleTogglepromptShield = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const checked = event.target.checked;
-    try {
-      const response = await fetch(`${API_SETTINGS_URL.replace('/settings', '')}/settings/toggle-prompt-shield`, {
-        method: 'POST',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to toggle prompt shield');
-      }
-
-      const data = await response.json();
-      setPromptShield(data.enabled);
-    } catch (err) {
-      console.error('Error toggling prompt shield:', err);
-      setPromptShield(!checked);
-    }
-  };
-
-  const handleMsModelToggle = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const checked = event.target.checked;
-    if (onToggleMsModel) {
-      onToggleMsModel(checked);
-    }
-  };
-
   return (
     <Paper
       sx={{
@@ -52,7 +20,7 @@ function ChatHeader({
         transition: 'all 0.3s ease',
         animation: 'fadeIn 0.5s ease-out',
       }}>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2 }}>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
         <Box>
           <Typography
             variant="h4"
@@ -77,71 +45,25 @@ function ChatHeader({
           </Typography>
         </Box>
 
-        <Stack direction="row" spacing={3} sx={{ display: 'flex' }}>
-          <FormControlLabel
-            control={
-              <Switch
-                checked={promptShield}
-                onChange={handleTogglepromptShield}
-                sx={{
-                  '& .MuiSwitch-switchBase.Mui-checked': {
-                    color: '#667eea',
-                  },
-                  '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': {
-                    backgroundColor: '#667eea',
-                  },
-                }}
-              />
-            }
-            label={
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <SecurityIcon sx={{ fontSize: 18, color: promptShield ? '#667eea' : '#999' }} />
-                <span>Prompt Shield</span>
-              </Box>
-            }
+        <Tooltip title={debugOpen ? 'Close Debug Panel' : 'Open Debug Panel'}>
+          <IconButton
+            onClick={onToggleDebug}
             sx={{
-              opacity: 1,
-              transition: 'opacity 0.3s ease',
-              cursor: 'pointer',
-              '& .MuiFormControlLabel-label': {
-                fontWeight: promptShield ? 600 : 500,
-                color: promptShield ? '#667eea' : '#666',
-                transition: 'all 0.2s ease',
-                fontSize: '0.95rem',
+              width: 44,
+              height: 44,
+              borderRadius: 2,
+              bgcolor: debugOpen ? 'rgba(102, 126, 234, 0.15)' : 'rgba(0, 0, 0, 0.04)',
+              color: debugOpen ? '#667eea' : '#999',
+              border: debugOpen ? '1px solid rgba(102, 126, 234, 0.3)' : '1px solid transparent',
+              transition: 'all 0.2s ease',
+              '&:hover': {
+                bgcolor: 'rgba(102, 126, 234, 0.1)',
+                color: '#667eea',
               },
-            }}
-          />
-          <FormControlLabel
-            control={
-              <Switch
-                checked={msModel}
-                onChange={handleMsModelToggle}
-                sx={{
-                  '& .MuiSwitch-switchBase.Mui-checked': {
-                    color: '#667eea',
-                  },
-                  '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': {
-                    backgroundColor: '#667eea',
-                  },
-                }}
-              />
-            }
-            label={
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <SmartToyIcon sx={{ fontSize: 18, color: msModel ? '#667eea' : '#999' }} />
-                <span>Foundry Model</span>
-              </Box>
-            }
-            sx={{
-              '& .MuiFormControlLabel-label': {
-                fontWeight: msModel ? 600 : 500,
-                color: msModel ? '#667eea' : '#666',
-                transition: 'all 0.2s ease',
-                fontSize: '0.95rem',
-              },
-            }}
-          />
-        </Stack>
+            }}>
+            <BugReportIcon />
+          </IconButton>
+        </Tooltip>
       </Box>
     </Paper>
   );

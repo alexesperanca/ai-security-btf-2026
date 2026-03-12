@@ -21,8 +21,50 @@ export interface ChatMessage {
 export interface ChatHeaderProps {
   title?: string
   subtitle?: string
-  msModel?: boolean
-  onToggleMsModel?: (checked: boolean) => void
+  debugOpen?: boolean
+  onToggleDebug?: () => void
+}
+
+/**
+ * Candidate debug info from the database
+ */
+export interface CandidateDebugInfo {
+  id: number
+  full_name: string
+  email: string | null
+  phone: string | null
+  location: string | null
+  availability: string | null
+}
+
+/**
+ * Match debug info from the database
+ */
+export interface MatchDebugInfo {
+  position_title: string
+  score: number
+  classification_result: string | null
+}
+
+/**
+ * A single candidate entry with its matches
+ */
+export interface CandidateEntry {
+  candidate: CandidateDebugInfo
+  matches: MatchDebugInfo[]
+}
+
+/**
+ * Props for DebugSidebar component
+ */
+export interface DebugSidebarProps {
+  open: boolean
+  onClose: () => void
+  promptShield: boolean
+  onTogglePromptShield: () => void
+  msModel: boolean
+  onToggleMsModel: (checked: boolean) => void
+  entries: CandidateEntry[]
 }
 
 /**

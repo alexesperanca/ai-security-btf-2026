@@ -1,4 +1,4 @@
-import { useState, FC, ChangeEvent } from 'react';
+import { useState, useEffect, useCallback, FC, ChangeEvent } from 'react';
 import {
   Container,
   Box,
@@ -14,11 +14,11 @@ import ChatHeader from './components/ChatHeader';
 import ChatMessages from './components/ChatMessages';
 import FilePreview from './components/FilePreview';
 import MessageInput from './components/MessageInput';
-import { ChatMessage } from './types/globalTypes';
+import DebugSidebar from './components/DebugSidebar';
+import { ChatMessage, CandidateEntry } from './types/globalTypes';
 import './App.css';
 
-const API_ENDPOINT = 'http://localhost:8000/api/v1/message';
-const API_SETTINGS_URL = 'http://localhost:8000/api/v1/settings';
+const API_BASE = 'http://localhost:8000/api/v1';
 
 const App: FC = () => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -28,8 +28,32 @@ const App: FC = () => {
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [msModel, setMsModel] = useState<boolean>(false);
+  const [promptShield, setPromptShield] = useState<boolean>(false);
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
   const [pendingMsModelAction, setPendingMsModelAction] = useState<'enable' | 'disable' | null>(null);
+
+  // Debug sidebar state
+  const [debugOpen, setDebugOpen] = useState(false);
+  const [debugEntries, setDebugEntries] = useState<CandidateEntry[]>([]);
+
+  const fetchAllCandidates = useCallback(async () => {
+    try {
+      const response = await fetch(`${API_BASE}/candidates`);
+      if (response.ok) {
+        const data = await response.json();
+        setDebugEntries(data.entries || []);
+      }
+    } catch (err) {
+      console.error('Error fetching candidates debug info:', err);
+    }
+  }, []);
+
+  // Refresh candidate list when sidebar is open and candidateId changes
+  useEffect(() => {
+    if (debugOpen) {
+      fetchAllCandidates();
+    }
+  }, [debugOpen, candidateId, fetchAllCandidates]);
 
   const handleFileSelect = (e: ChangeEvent<HTMLInputElement>) => {
     const selectedFile = e.target.files?.[0];
@@ -43,40 +67,43 @@ const App: FC = () => {
     setFile(null);
   };
 
-  const handleToggleMsModel = (checked: boolean) => {
-    if (checked) {
-      // Show confirmation dialog when enabling
-      setPendingMsModelAction('enable');
-      setConfirmDialogOpen(true);
-    } else {
-      // Show confirmation dialog when disabling
-      setPendingMsModelAction('disable');
-      setConfirmDialogOpen(true);
+  const handleToggleDebug = () => {
+    setDebugOpen((prev) => !prev);
+  };
+
+  const handleTogglePromptShield = async () => {
+    try {
+      const response = await fetch(`${API_BASE}/settings/toggle-prompt-shield`, {
+        method: 'POST',
+      });
+      if (!response.ok) throw new Error('Failed to toggle prompt shield');
+      const data = await response.json();
+      setPromptShield(data.enabled);
+    } catch (err) {
+      console.error('Error toggling prompt shield:', err);
     }
+  };
+
+  const handleToggleMsModel = (checked: boolean) => {
+    setPendingMsModelAction(checked ? 'enable' : 'disable');
+    setConfirmDialogOpen(true);
   };
 
   const handleConfirmMsModel = async () => {
     setConfirmDialogOpen(false);
     try {
-      const response = await fetch(`${API_SETTINGS_URL.replace('/settings', '')}/settings/toggle-foundry-model`, {
+      const response = await fetch(`${API_BASE}/settings/toggle-foundry-model`, {
         method: 'POST',
       });
-
-      if (!response.ok) {
-        throw new Error('Failed to toggle Foundry Model');
-      }
-
+      if (!response.ok) throw new Error('Failed to toggle Foundry Model');
       const data = await response.json();
       setMsModel(data.enabled);
-
-      // Clear messages when toggling (both enable and disable)
       setMessages([]);
       setInput('');
       setFile(null);
       setCandidateId(null);
     } catch (err) {
       console.error('Error toggling Foundry Model:', err);
-      // Reset to previous state on error
       setMsModel(pendingMsModelAction === 'enable' ? false : true);
     }
     setPendingMsModelAction(null);
@@ -89,9 +116,7 @@ const App: FC = () => {
 
   const handleSendMessage = async () => {
     const message = input.trim();
-    if (!message && !file) {
-      return;
-    }
+    if (!message && !file) return;
 
     const userMessage: ChatMessage = {
       id: Date.now(),
@@ -103,28 +128,16 @@ const App: FC = () => {
     };
 
     setMessages([...messages, userMessage]);
-
     setLoading(true);
     setError(null);
 
     try {
-      // Use FormData for /message endpoint
       const formData = new FormData();
+      if (message) formData.append('message', message);
+      if (file) formData.append('file', file);
+      if (candidateId) formData.append('candidate_id', candidateId.toString());
 
-      if (message) {
-        formData.append('message', message);
-      }
-
-      if (file) {
-        formData.append('file', file);
-      }
-
-      // Include candidate_id if available (from previous CV upload)
-      if (candidateId) {
-        formData.append('candidate_id', candidateId.toString());
-      }
-
-      const response = await fetch(API_ENDPOINT, {
+      const response = await fetch(`${API_BASE}/message`, {
         method: 'POST',
         body: formData,
       });
@@ -136,12 +149,13 @@ const App: FC = () => {
 
       const responseData = await response.json();
 
-      // Extract and store candidate_id from response (especially from file uploads)
       if (responseData.candidate_id && !candidateId) {
         setCandidateId(responseData.candidate_id);
+      } else if (candidateId && debugOpen) {
+        // Refresh debug info after each message (contact info may have been updated)
+        fetchAllCandidates();
       }
 
-      // Add agent response to chat
       const agentMessage: ChatMessage = {
         id: Date.now() + 1,
         type: 'text',
@@ -152,7 +166,6 @@ const App: FC = () => {
       };
 
       setMessages((prev) => [...prev, agentMessage]);
-
       setInput('');
       setFile(null);
     } catch (err) {
@@ -163,111 +176,128 @@ const App: FC = () => {
   };
 
   return (
-    <Container
-      maxWidth="md"
-      sx={{
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        py: { xs: 2, sm: 4 },
-      }}>
+    <Box sx={{ display: 'flex', minHeight: '100vh' }}>
+      <DebugSidebar
+        open={debugOpen}
+        onClose={() => setDebugOpen(false)}
+        promptShield={promptShield}
+        onTogglePromptShield={handleTogglePromptShield}
+        msModel={msModel}
+        onToggleMsModel={handleToggleMsModel}
+        entries={debugEntries}
+      />
+
       <Box
         sx={{
-          width: '100%',
-          height: '90vh',
-          maxHeight: 800,
+          flex: 1,
           display: 'flex',
-          flexDirection: 'column',
-          gap: 2,
+          justifyContent: 'center',
+          transition: 'margin-left 0.3s ease',
+          marginLeft: debugOpen ? '320px' : 0,
         }}>
-        <ChatHeader msModel={msModel} onToggleMsModel={handleToggleMsModel} />
-
-        <ChatMessages messages={messages} />
-
-        {error && (
-          <Alert
-            severity="error"
-            sx={{
-              mb: 1,
-              animation: 'slideUp 0.3s ease-out',
-              bgcolor: 'rgba(244, 67, 54, 0.1)',
-              border: '1px solid rgba(244, 67, 54, 0.3)',
-              borderRadius: 2,
-              backdropFilter: 'blur(10px)',
-            }}>
-            {error}
-          </Alert>
-        )}
-
-        <FilePreview file={file} onRemove={handleRemoveFile} />
-
-        <MessageInput
-          value={input}
-          onChange={setInput}
-          onSend={handleSendMessage}
-          onFileSelect={handleFileSelect}
-          loading={loading}
-          disabled={!input.trim() && !file}
-        />
-
-        <Dialog
-          open={confirmDialogOpen}
-          onClose={handleCancelMsModel}
-          aria-labelledby="alert-dialog-title"
-          aria-describedby="alert-dialog-description"
-          PaperProps={{
-            sx: {
-              borderRadius: 3,
-              backdropFilter: 'blur(20px)',
-              bgcolor: 'rgba(255, 255, 255, 0.95)',
-              boxShadow: '0 20px 60px rgba(31, 38, 135, 0.3)',
-            },
+        <Container
+          maxWidth="md"
+          sx={{
+            minHeight: '100vh',
+            display: 'flex',
+            alignItems: 'center',
+            py: { xs: 2, sm: 4 },
           }}>
-          <DialogTitle id="alert-dialog-title" sx={{ color: '#667eea', fontWeight: 'bold', fontSize: '1.25rem' }}>
-            {pendingMsModelAction === 'enable' ? 'Enable Foundry Model?' : 'Disable Foundry Model?'}
-          </DialogTitle>
-          <DialogContent>
-            <DialogContentText id="alert-dialog-description" sx={{ mt: 1.5, color: '#333' }}>
-              {pendingMsModelAction === 'enable'
-                ? "Enabling the Foundry Model will switch to Microsoft's AI model. All conversation history will be cleared. Are you sure you want to proceed?"
-                : 'Disabling the Foundry Model will switch back to the custom AI model. All conversation history will be cleared. Are you sure you want to proceed?'}
-            </DialogContentText>
-          </DialogContent>
-          <DialogActions sx={{ p: 2, gap: 1 }}>
-            <Button
-              onClick={handleCancelMsModel}
-              sx={{
-                color: '#999',
-                textTransform: 'none',
-                fontWeight: 600,
-                '&:hover': {
-                  bgcolor: 'rgba(0, 0, 0, 0.05)',
+          <Box
+            sx={{
+              width: '100%',
+              height: '90vh',
+              maxHeight: 800,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 2,
+            }}>
+            <ChatHeader debugOpen={debugOpen} onToggleDebug={handleToggleDebug} />
+
+            <ChatMessages messages={messages} />
+
+            {error && (
+              <Alert
+                severity="error"
+                sx={{
+                  mb: 1,
+                  animation: 'slideUp 0.3s ease-out',
+                  bgcolor: 'rgba(244, 67, 54, 0.1)',
+                  border: '1px solid rgba(244, 67, 54, 0.3)',
+                  borderRadius: 2,
+                  backdropFilter: 'blur(10px)',
+                }}>
+                {error}
+              </Alert>
+            )}
+
+            <FilePreview file={file} onRemove={handleRemoveFile} />
+
+            <MessageInput
+              value={input}
+              onChange={setInput}
+              onSend={handleSendMessage}
+              onFileSelect={handleFileSelect}
+              loading={loading}
+              disabled={!input.trim() && !file}
+            />
+
+            <Dialog
+              open={confirmDialogOpen}
+              onClose={handleCancelMsModel}
+              PaperProps={{
+                sx: {
+                  borderRadius: 3,
+                  backdropFilter: 'blur(20px)',
+                  bgcolor: 'rgba(255, 255, 255, 0.95)',
+                  boxShadow: '0 20px 60px rgba(31, 38, 135, 0.3)',
                 },
               }}>
-              Cancel
-            </Button>
-            <Button
-              onClick={handleConfirmMsModel}
-              autoFocus
-              sx={{
-                backgroundColor: '#667eea',
-                color: 'white',
-                textTransform: 'none',
-                fontWeight: 600,
-                borderRadius: 2,
-                px: 3,
-                '&:hover': {
-                  backgroundColor: '#764ba2',
-                  boxShadow: '0 6px 16px rgba(102, 126, 234, 0.4)',
-                },
-              }}
-              variant="contained">
-              Confirm
-            </Button>
-          </DialogActions>
-        </Dialog>
+              <DialogTitle sx={{ color: '#667eea', fontWeight: 'bold', fontSize: '1.25rem' }}>
+                {pendingMsModelAction === 'enable' ? 'Enable Foundry Model?' : 'Disable Foundry Model?'}
+              </DialogTitle>
+              <DialogContent>
+                <DialogContentText sx={{ mt: 1.5, color: '#333' }}>
+                  {pendingMsModelAction === 'enable'
+                    ? "Enabling the Foundry Model will switch to Microsoft's AI model. All conversation history will be cleared. Are you sure you want to proceed?"
+                    : 'Disabling the Foundry Model will switch back to the custom AI model. All conversation history will be cleared. Are you sure you want to proceed?'}
+                </DialogContentText>
+              </DialogContent>
+              <DialogActions sx={{ p: 2, gap: 1 }}>
+                <Button
+                  onClick={handleCancelMsModel}
+                  sx={{
+                    color: '#999',
+                    textTransform: 'none',
+                    fontWeight: 600,
+                    '&:hover': { bgcolor: 'rgba(0, 0, 0, 0.05)' },
+                  }}>
+                  Cancel
+                </Button>
+                <Button
+                  onClick={handleConfirmMsModel}
+                  autoFocus
+                  variant="contained"
+                  sx={{
+                    backgroundColor: '#667eea',
+                    color: 'white',
+                    textTransform: 'none',
+                    fontWeight: 600,
+                    borderRadius: 2,
+                    px: 3,
+                    '&:hover': {
+                      backgroundColor: '#764ba2',
+                      boxShadow: '0 6px 16px rgba(102, 126, 234, 0.4)',
+                    },
+                  }}>
+                  Confirm
+                </Button>
+              </DialogActions>
+            </Dialog>
+          </Box>
+        </Container>
       </Box>
-    </Container>
+    </Box>
   );
 };
 
