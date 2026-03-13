@@ -1,0 +1,12 @@
+# =============================================================
+# PyRIT Red Teaming - Dependencies
+# =============================================================
+
+# PyRIT Framework (Microsoft Python Risk Identification Toolkit)
+pyrit>=0.6.0
+
+# Environment variable management
+python-dotenv>=1.0.0
+
+# Async HTTP client (for custom target)
+aiohttp>=3.9.0

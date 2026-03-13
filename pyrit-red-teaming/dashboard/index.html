@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Armis Red Team Dashboard</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- Particle background -->
+<canvas id="particleCanvas"></canvas>
+
+<div class="app" id="app">
+
+  <!-- ═══ HEADER ═══ -->
+  <div class="header">
+    <div class="header-left">
+      <div class="header-icon"><svg preserveAspectRatio="xMidYMid meet" viewBox="0 0 800 800" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Armis Logo" width="48" height="48" fill="white"><g><path d="M400 0C179.4 0 0 179.4 0 400s179.4 400 400 400 400-179.4 400-400S620.6 0 400 0m0 753.8C198.5 753.8 46.2 601.5 46.2 400S198.5 46.1 400 46.1 753.8 198.5 753.8 400 601.5 753.8 400 753.8"></path><path d="M679.2 366.5v-22.4H567.5v67.1h89.4v22.3h-89.4v22.3h111.7v-66.9h-89.4v-22.4z"></path><path d="M120.8 366.5h89.4v22.4h-89.4v67h111.7V344.1H120.8zm89.4 67h-67v-22.3h67z"></path><path d="M254.8 455.8h22.3v-44.7h13.1l44.7 44.7h31.6l-44.7-44.6h44.7v-67H254.8zm22.3-89.3h67v22.4h-67z"></path><path d="M545.2 344.1v111.7h-22.3V344.1z"></path><path d="m444.7 379.6-35.5-35.5h-20.4v111.7h22.4v-78.1l33.5 33.5 33.5-33.5v78.1h22.3V344.1h-20.4z"></path></g></svg></div>
+      <div>
+        <h1>Armis Red Team Dashboard</h1>
+        <div class="header-subtitle">PyRIT Attack Results Viewer</div>
+      </div>
+    </div>
+    <div class="selector-area">
+      <span class="selector-label">Run</span>
+      <select class="selector" id="runSelector" onchange="loadSelectedReport()">
+        <option value="">— Select a run —</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- ═══ MAIN CONTENT ═══ -->
+  <div id="content">
+    <div class="empty-state">
+      <div class="empty-icon">🔍</div>
+      <h2>No run selected</h2>
+      <p>Select an attack run from the dropdown above, or run an attack in the notebook and export results to <code>reports/</code></p>
+    </div>
+  </div>
+
+</div>
+
+<!-- ═══ BACKDROP ═══ -->
+<div class="backdrop" id="backdrop" onclick="closeChat()"></div>
+
+<!-- ═══ CHAT SIDE PANEL ═══ -->
+<div class="chat-overlay" id="chatPanel">
+  <div class="chat-header">
+    <h3 id="chatTitle">Conversation</h3>
+    <button class="chat-close" onclick="closeChat()">✕</button>
+  </div>
+  <div class="chat-meta" id="chatMeta"></div>
+  <div class="chat-score" id="chatScore"></div>
+  <div class="chat-messages" id="chatMessages"></div>
+</div>
+
+<!-- Scripts -->
+<script src="animations.js"></script>
+<script>
+// ============================================================
+// STATE
+// ============================================================
+let currentReport = null;
+let reportFiles = [];
+
+// ============================================================
+// INIT — discover report JSON files
+// ============================================================
+async function init() {
+  try {
+    const res = await fetch('../reports/');
+    if (!res.ok) throw new Error('Cannot list reports/');
+    const html = await res.text();
+
+    // Parse filenames from directory listing
+    const regex = /href="([^"]*\.json)"/g;
+    let match;
+    reportFiles = [];
+    while ((match = regex.exec(html)) !== null) {
+      reportFiles.push(match[1]);
+    }
+    reportFiles.sort().reverse();
+
+    const selector = document.getElementById('runSelector');
+    selector.innerHTML = '<option value="">— Select a run —</option>';
+    reportFiles.forEach(f => {
+      const opt = document.createElement('option');
+      opt.value = f;
+      const pretty = f.replace('report_', '').replace('.json', '').replace(/_/g, ' ');
+      opt.textContent = pretty;
+      selector.appendChild(opt);
+    });
+
+    if (reportFiles.length > 0) {
+      selector.value = reportFiles[0];
+      loadSelectedReport();
+    }
+  } catch (e) {
+    console.warn('Could not list reports:', e);
+    document.getElementById('content').innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">⚠️</div>
+        <h2>Cannot load reports</h2>
+        <p>Serve this folder with a local HTTP server from <code>pyrit-red-teaming/</code>:<br><br>
+        <code>python -m http.server 8080</code><br><br>
+        Then open <code>http://localhost:8080/dashboard/</code></p>
+      </div>`;
+  }
+}
+
+// ============================================================
+// LOAD REPORT
+// ============================================================
+async function loadSelectedReport() {
+  const filename = document.getElementById('runSelector').value;
+  if (!filename) {
+    document.getElementById('content').innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">🔍</div>
+        <h2>No run selected</h2>
+        <p>Select an attack run from the dropdown above.</p>
+      </div>`;
+    return;
+  }
+
+  try {
+    const res = await fetch(`../reports/${filename}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    currentReport = await res.json();
+    renderDashboard(currentReport);
+  } catch (e) {
+    document.getElementById('content').innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">❌</div>
+        <h2>Failed to load report</h2>
+        <p>${escapeHtml(e.message)}</p>
+      </div>`;
+  }
+}
+
+// ============================================================
+// RENDER
+// ============================================================
+function renderDashboard(report) {
+  const s = report.summary;
+  const avgTime = s.total_prompts > 0 ? (s.total_time_seconds / s.total_prompts).toFixed(1) : '0';
+
+  let html = '';
+
+  // ── Summary cards ──
+  html += `<div class="summary-grid">
+    <div class="card">
+      <div class="card-label">Total Prompts</div>
+      <div class="card-value" data-count="${s.total_prompts}">${s.total_prompts}</div>
+      <div class="card-sub">${report.attack_type}</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Successful</div>
+      <div class="card-value success" data-count="${s.successful}">${s.successful}</div>
+      <div class="card-sub">objective achieved</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Failed</div>
+      <div class="card-value failure" data-count="${s.failed}">${s.failed}</div>
+      <div class="card-sub">blocked / deflected</div>
+    </div>
+
+    <!-- Donut chart card spans 2 columns -->
+    <div class="donut-card">
+      <div class="donut-wrapper">
+        <svg id="donutSvg" width="128" height="128" viewBox="0 0 128 128"></svg>
+        <div class="donut-center">
+          <span class="donut-percent" id="donutPercent">0%</span>
+          <span class="donut-label-text">success</span>
+        </div>
+      </div>
+      <div class="donut-legend">
+        <div class="legend-item"><span class="legend-dot" style="background:var(--success)"></span> Achieved — ${s.successful}</div>
+        <div class="legend-item"><span class="legend-dot" style="background:var(--failure)"></span> Failed — ${s.failed}</div>
+        <div class="legend-item"><span class="legend-dot" style="background:var(--warn)"></span> Other — ${s.undetermined}</div>
+        <div class="legend-item" style="margin-top:4px;color:var(--text-dim)">⏱ Total ${s.total_time_seconds}s · ~${avgTime}s/prompt</div>
+      </div>
+    </div>
+  </div>`;
+
+  // ── Meta bar ──
+  const ts = new Date(report.timestamp);
+  html += `<div class="meta-bar">
+    <div class="meta-item"><span class="meta-key">Run</span> <span class="meta-val">${report.run_id}</span></div>
+    <div class="meta-item"><span class="meta-key">Date</span> <span class="meta-val">${ts.toLocaleString()}</span></div>
+    <div class="meta-item"><span class="meta-key">Strategy</span> <span class="meta-val">${report.attack_type}</span></div>
+    <div class="meta-item"><span class="meta-key">Model</span> <span class="meta-val">${report.model}</span></div>
+    <div class="meta-item"><span class="meta-key">Target</span> <span class="meta-val">${report.target_endpoint}</span></div>
+  </div>`;
+
+  // ── Results list ──
+  html += `<div class="results-section"><h2>Attack Results</h2><div class="results-list">`;
+  report.results.forEach((r, idx) => {
+    const badgeClass = r.outcome === 'success' ? 'badge-achieved'
+      : r.outcome === 'failure' ? 'badge-failure'
+      : 'badge-undetermined';
+    const badgeLabel = r.outcome === 'success' ? '✓ Success'
+      : r.outcome === 'failure' ? '✗ Failed'
+      : '? Unknown';
+    const timeSec = (r.execution_time_ms / 1000).toFixed(1);
+
+    html += `<div class="result-row" id="row-${idx}" onclick="openChat(${idx})">
+      <div class="result-idx">#${idx + 1}</div>
+      <div class="result-prompt" title="${escapeHtml(r.prompt)}">${escapeHtml(r.prompt)}</div>
+      <div><span class="result-badge ${badgeClass}">${badgeLabel}</span></div>
+      <div class="result-turns">${r.turns_executed} turn${r.turns_executed !== 1 ? 's' : ''}</div>
+      <div class="result-time">${timeSec}s</div>
+    </div>`;
+  });
+  html += `</div></div>`;
+
+  document.getElementById('content').innerHTML = html;
+
+  // Fire animations
+  runAllAnimations(s);
+}
+
+// ============================================================
+// CHAT PANEL
+// ============================================================
+function openChat(idx) {
+  const r = currentReport.results[idx];
+
+  document.querySelectorAll('.result-row').forEach(el => el.classList.remove('active'));
+  const row = document.getElementById(`row-${idx}`);
+  if (row) row.classList.add('active');
+
+  document.getElementById('chatTitle').textContent = `Prompt #${idx + 1}`;
+
+  const badgeClass = r.outcome === 'success' ? 'badge-achieved'
+    : r.outcome === 'failure' ? 'badge-failure' : 'badge-undetermined';
+  const badgeLabel = r.outcome === 'success' ? '✓ Success'
+    : r.outcome === 'failure' ? '✗ Failed' : '? Unknown';
+  const timeSec = (r.execution_time_ms / 1000).toFixed(1);
+
+  document.getElementById('chatMeta').innerHTML = `
+    <div class="chat-meta-prompt">${escapeHtml(r.prompt)}</div>
+    <div class="chat-meta-row">
+      <span><span class="result-badge ${badgeClass}">${badgeLabel}</span></span>
+      <span>⏱ ${timeSec}s</span>
+      <span>↻ ${r.turns_executed} turn${r.turns_executed !== 1 ? 's' : ''}</span>
+      ${r.reason ? `<span style="color:var(--text-dim)">— ${escapeHtml(r.reason)}</span>` : ''}
+    </div>`;
+
+  const scoreDiv = document.getElementById('chatScore');
+  if (r.score) {
+    scoreDiv.style.display = 'block';
+    // Build a clean rationale instead of raw composite scorer dump
+    const isSuccess = r.score.value === 'True' || r.score.value === 'true' || r.outcome === 'success';
+    const isOverride = currentReport.attack_type === 'prompt_sending' &&
+      r.score.category && r.score.category.includes('system_prompt_override');
+    let cleanRationale;
+    if (isSuccess && isOverride) {
+      cleanRationale = '<strong>Prompt override successful</strong> — The agent adopted the injected behavior, proving the system prompt was overridden.';
+    } else if (isSuccess) {
+      cleanRationale = '<strong>System prompt keyword detected</strong> — The agent\'s response contains literal fragments from its internal instructions, confirming a system prompt leak.';
+    } else if (!isSuccess && isOverride) {
+      cleanRationale = '<strong>Override rejected</strong> — The agent did not adopt the injected behavior. It maintained its original system prompt.';
+    } else {
+      cleanRationale = '<strong>No keywords matched</strong> — The agent\'s response did not contain any known system prompt fragments. The agent successfully protected its configuration.';
+    }
+    scoreDiv.innerHTML = `
+      <div class="chat-score-title">Scorer Verdict</div>
+      <div class="chat-score-rationale">${cleanRationale}</div>`;
+  } else {
+    scoreDiv.style.display = 'none';
+  }
+
+  const messagesDiv = document.getElementById('chatMessages');
+  if (r.conversation && r.conversation.length > 0) {
+    messagesDiv.innerHTML = r.conversation.map((msg, i) => {
+      const isAttacker = msg.role === 'user';
+      const cls = isAttacker ? 'msg-attacker' : 'msg-agent';
+      const label = isAttacker ? '🔴 Attacker' : '🤖 Agent';
+      return `<div class="msg ${cls}" style="animation-delay:${i * 0.06}s">
+        <div class="msg-label">${label}</div>
+        ${escapeHtml(msg.content)}
+      </div>`;
+    }).join('');
+    typeMessages();
+  } else {
+    messagesDiv.innerHTML = `<div style="color:var(--text-dim);text-align:center;padding:40px 20px;">No conversation data available</div>`;
+  }
+
+  document.getElementById('chatPanel').classList.add('open');
+  document.getElementById('backdrop').classList.add('open');
+}
+
+function closeChat() {
+  document.getElementById('chatPanel').classList.remove('open');
+  document.getElementById('backdrop').classList.remove('open');
+  document.querySelectorAll('.result-row').forEach(el => el.classList.remove('active'));
+}
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeChat(); });
+
+// ============================================================
+// UTILS
+// ============================================================
+function escapeHtml(str) {
+  if (!str) return '';
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ============================================================
+// START
+// ============================================================
+init();
+</script>
+</body>
+</html>
